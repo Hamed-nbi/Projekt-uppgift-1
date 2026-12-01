@@ -1,0 +1,4 @@
+$kind: http-request
+url: http://localhost:5000/api/auth/login
+method: DELETE
+order: 8000
