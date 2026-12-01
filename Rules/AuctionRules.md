@@ -1,0 +1,39 @@
+# Auktionsregler – Engelsk auktion
+
+## 1. Skapa auktion
+- Endast inloggade användare får skapa auktioner.
+- En auktion ska ha beskrivning, startpris och sluttid.
+- Startpriset måste vara större än 0.
+- Sluttiden måste ligga i framtiden.
+
+## 2. Budgivning
+- Endast inloggade användare får lägga bud.
+- Första budet måste vara minst lika högt som startpriset.
+- Varje nytt bud måste vara minst 1 kr högre än det nuvarande högsta budet.
+- En användare får inte buda på sin egen auktion.
+- Bud kan inte ändras eller tas bort.
+
+## 3. Auktionens sluttid
+- Auktionen avslutas när sluttiden nås.
+- Inga bud accepteras vid eller efter sluttiden.
+- En avslutad auktion kan inte ta emot nya bud.
+
+## 4. Vinnare
+- Användaren med det högsta giltiga budet vinner.
+- Slutpriset är det högsta budet.
+- Om auktionen saknar bud utses ingen vinnare.
+
+## 5. Behörigheter
+- Gäster kan se auktioner.
+- Inloggade användare kan skapa auktioner och lägga bud.
+- Administratörer kan avbryta auktioner.
+
+## 6. Avbruten auktion
+- Endast administratörer får avbryta auktioner.
+- En avbruten auktion kan inte ta emot nya bud.
+- En avbruten auktion får ingen vinnare.
+
+## 7. Budhistorik
+- Varje auktion ska ha en budhistorik.
+- Historiken ska visa budbelopp, budgivare och tidpunkt.
+- Historiken ska finnas kvar efter att auktionen avslutats.
