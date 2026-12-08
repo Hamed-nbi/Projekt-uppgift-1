@@ -1,0 +1,11 @@
+$kind: http-request
+url: http://localhost:5000/api/auctions/99999/bids
+method: POST
+body:
+  type: json
+  content: '{"amount":100}'
+scripts:
+  - type: afterResponse
+    code: pm.test("Status 404", () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 8000

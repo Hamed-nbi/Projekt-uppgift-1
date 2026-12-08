@@ -1,0 +1,11 @@
+$kind: http-request
+url: http://localhost:5000/api/auctions/1/bids
+method: POST
+body:
+  type: json
+  content: '{"amount":100.555}'
+scripts:
+  - type: afterResponse
+    code: pm.test("Status 400", () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 7000
