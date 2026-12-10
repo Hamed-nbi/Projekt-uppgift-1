@@ -37,4 +37,12 @@ public static class BidRules
 
         return null;
     }
+
+    public static string? LowestBidPossible (decimal bidAmount)
+    {
+        if (bidAmount < 1m)
+            return "Bid amount must be at least 1";
+
+        return null;
+    }
 }
