@@ -21,4 +21,20 @@ public static class BidRules
 
         return null;
     }
+
+    public static string? ValidateNextBid(decimal amount, decimal currentBid)
+    {
+        if (amount <= currentBid)
+            return "Bid must be greater than the current bid";
+
+        return null;
+    }
+
+    public static string? CheckTime(DateTimeOffset currentTime, DateTimeOffset endTime)
+    {
+        if (currentTime >= endTime)
+            return "Auction has ended";
+
+        return null;
+    }
 }
