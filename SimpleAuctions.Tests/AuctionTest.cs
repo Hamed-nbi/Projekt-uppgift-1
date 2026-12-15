@@ -16,9 +16,9 @@ public sealed class AuctionTests : IAsyncLifetime
 
     public AuctionTests()
     {
-        _connectionString = Environment.GetEnvironmentVariable("AUCTION_TEST_CONNECTION_STRING")
+        _connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__AuctionDatabase")
             ?? throw new InvalidOperationException(
-                "Set AUCTION_TEST_CONNECTION_STRING to the connection string for the separate test database.");
+                "Set ConnectionStrings__AuctionDatabase to the connection string for the separate test database.");
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
