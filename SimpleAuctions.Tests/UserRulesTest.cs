@@ -55,4 +55,4 @@ public class UserRulesTests
     {
         Assert.Equal("seller@example.test", UserRules.NormalizeEmail("  Seller@Example.TEST "));
     }
-}
+} 
