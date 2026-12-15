@@ -1,0 +1,4 @@
+$kind: http-request
+url: http://localhost:5000/api/auctions/1/bids
+method: GET
+order: 15000

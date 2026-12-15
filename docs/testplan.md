@@ -1,0 +1,193 @@
+# Testplan - Simple Auctions
+
+
+## 1. Syfte och omfattning
+### Syfte
+Simple Auctions är ett REST-API för en engelsk auktion där användare kan skapa auktioner för objekt de vill ha sålt. Högsta giltiga bud vinner när sluttiden har passerat.
+
+Testarbetet ska visa att:
+- auktionsreglerna följs, så att rätt person vinner till rätt pris
+- endast behöriga användare kan skapa auktioner, lägga bud och utföra administrativa åtgärder.
+- API:et svarar med korrekta statuskoder och inte kraschar vid felaktig indata
+- data sparas och hämtas korrekt i databasen
+- nya ändringar inte förstör befintlig funktionalitet
+
+### Omfattning
+Följande ingår i testningen:
+- Registrering, inloggning och utloggning
+- Skapa auktion med beskrivning, startpris och sluttid
+- Lista, filtrera och sortera auktioner samt visa enskild auktion med budhistorik
+- Lägga bud enligt budreglerna
+- Avslut av auktion och utseende av vinnare
+- Egna auktioner och auktioner användaren har budat på
+- Behörighet för gäst, användare och administratör
+- Kontroll av det driftsatta API:et efter leverans
+
+## 2. Risker och prioritering
+
+Riskerna bedöms utifrån sannolikhet och konsekvens. Högst prioritet har risker som påverkar vem som vinner och till vilket pris, eftersom det är programmets huvudfunktion.
+
+| ID | Risk | Konsekvens | Sannolikhet | Prioritet | Hantering |
+|---|---|---|---|---|---|
+| R-01 | Ogiltiga bud godtas (negativa, noll, lägre än nuvarande) | Fel vinnare eller fel slutpris | Hög – inträffat (AV-01–AV-03) | Hög | Enhetstester av budregler, TDD vid rättning |
+| R-02 | Bud godtas efter sluttid | Sent bud vinner, orättvist resultat | Hög – inträffat (AV-06) | Hög | Enhetstester med styrbar klocka (`TimeProvider`) |
+| R-03 | Säljare budar på egen auktion | Priset drivs upp på konstgjord väg | Hög – inträffat (AV-04) | Hög | Enhetstest av regeln, API-test |
+| R-04 | Obehörig åtkomst (ej inloggad, fel användare, ej admin) | Användare gör sådant de inte får | Medel | Hög | API-tester av 401/403 för varje skyddad endpoint |
+| R-05 | Samtidiga bud hanteras fel | Två bud med samma belopp godtas, eller ett lägre bud vinner | Medel | Hög | Integrationstest med parallella anrop, transaktion i databasen |
+| R-06 | Ogiltig indata ger serverfel | 500 i stället för tydligt fel, dålig användarupplevelse | Hög – inträffat (AV-05) | Medel | Gränsvärdestester på enhets- och integrationsnivå |
+| R-07 | Fel vinnare eller pris vid avslut | Felaktigt resultat | Låg | Hög | Enhetstester av vinnarlogik |
+| R-08 | Lösenord eller connection string checkas in | Databasen kan nås av obehöriga | Låg | Hög | Secrets i user-secrets/GitHub Secrets, granskning |
+| R-9 | Fel i driftsatt miljö (konfiguration, databas) | API:et fungerar lokalt men inte i molnet | Medel | Medel | Kontroll av driftsatt API efter leverans |
+
+**Prioritering:** R-01 till R-03 hanteras först eftersom de redan har inträffat och påverkar huvudfunktionerna direkt.
+
+
+## 3. Teststrategi
+### 3.1 Manuell och utforskande testning
+Nya funktioner utforskas manuellt i Postman innan de automatiseras. Vi använder ekvivalensklasser och gränsvärden för att pröva både giltiga och ogiltiga anrop. Testfall, förväntat resultat och faktiskt resultat dokumenteras i `testmanus.md`. Den första utforskande testomgången hittade sex avvikelser (AV-01-AV-06) som inte framgick av specifikationen och som nu styr vilka automatiserade tester vi skriver först. Manuellt behålls även bedömning av felmeddelanden och kontroll av det driftsatta API:et.
+
+### 3.2 Enhetstester
+Budregler, validering och vinnarlogik testas isolerat med xUnit. I enhetstesterna ersätts databasen med mockar och klockan med en styrbar testklocka. Då kan reglerna testas snabbt och isolerat, även exakt vid sluttiden.
+
+### 3.3 Integrationstester
+Integrationstester behövs för att vissa fel bara uppstår mot en riktig databas, till exempel kolumngränser (AV-05), unika index och samtidiga bud. 
+
+### 3.4 API-tester
+Vi verifierar statuskoder, svar och dataeffekter samt inloggning, utloggning och tillåten respektive nekad åtkomst för varje skyddad endpoint. Testfallen bygger på testmanusen från den manuella testningen.
+
+### 3.5 TDD
+Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. För centrala regler gör vi en avsiktlig feländring i koden för att kontrollera att testet faktiskt upptäcker det.
+
+## 4. Testmiljö och testdata
+### Testmiljöer
+| Miljö | Används till | Databas |
+|---|---|---|
+| Lokal utveckling | Manuell testning i Postman | `simple_auctions` (MySQL i Docker) |
+| Lokal testkörning | `dotnet test` | `simple_auctions_test` (MySQL i Docker) |
+| CI | Automatiska tester vid push och pull request | MySQL-container i GitHub Actions |
+| Driftsatt | Kontroll efter leverans | Molndatabas |
+
+### Testdatabas
+Testdatabasen skapas med samma schema som produktionsdatabasen
+(`Database/script.sql`). Före varje testkörning töms tabellerna och
+känd testdata läggs in från `Database/seed-test.sql`. Varje test
+startar därmed från samma utgångsläge, vilket gör resultaten
+upprepbara.
+
+### Testdata
+All testdata är påhittad. E-postadresser använder domänen `.test`.
+
+| Data | Syfte |
+|---|---|
+| Säljare | Skapar auktioner, testar att säljare inte får buda på egen auktion |
+| Köpare 1 och 2 | Budar mot varandra, testar höjningsregel och vinnare |
+| Admin | Testar avbrytning av auktion och admin-behörighet |
+| Användare utan aktivitet | Testar tomma listor |
+| Pågående auktion utan bud | Första bud och startpris |
+| Pågående auktion med bud | Höjningsregel |
+| Avslutad auktion med bud | Vinnare och slutpris |
+| Avslutad auktion utan bud | Ingen vinnare |
+| Avbruten auktion | Inga bud, ingen vinnare |
+
+### Konfiguration
+Anslutningsuppgifter hanteras utanför källkoden: user-secrets lokalt, GitHub Secrets i CI och miljövariabler i molntjänsten.
+
+## 5. CI/CD
+Pipelinen körs med GitHub Actions vid varje push och pull request
+mot `main`. Driftsättning sker endast från `main` och endast när alla
+föregående steg är godkända.
+
+| Steg | Innehåll | Syfte |
+|---|---|---|
+| 1. Bygg | `dotnet build` | Fångar kompileringsfel |
+| 2. Enhetstester | `dotnet test` (enhetstester) | Snabb återkoppling på regler och validering |
+| 3. Integrations- och API-tester | `dotnet test` mot MySQL-container | Verifierar databasåtkomst, endpoints och behörighet |
+| 4. Testresultat | TRX-filer sparas som artefakt | Gör resultaten granskningsbara |
+| 5. Statisk kodanalys | [Verktyg] | Hittar fel och säkerhetsproblem utan att köra koden |
+| 6. Dependency gate | `dotnet list package --vulnerable --include-transitive` | Stoppar sårbara beroenden |
+| 7. Driftsättning | Publicering till [molntjänst] | Levererar godkänd version |
+| 8. Smoke test | Anrop till driftsatt API | Verifierar att leveransen fungerar |
+
+### Regel för dependency gate
+Leveransen stoppas om något beroende, direkt eller transitivt, har en
+känd sårbarhet med allvarlighetsgrad High eller Critical. Low och
+Moderate loggas men stoppar inte leveransen. Gränsen är vald så att
+allvarliga risker alltid blockeras, medan mindre fynd inte stoppar
+arbetet utan bedöms manuellt.
+
+### Secrets och konfiguration
+Anslutninsuppgifter lagras i GitHub Secrets och i molntjänstens miljövariabler. Inga secrets finns i repositoryt.
+
+
+## 6. Resultat och avvikelser
+### Manuella testomgångar
+Detaljerade testfall och resultat finns i `testmanus.md`.
+
+| Omgång | Datum | Version | Testfall | Godkända | Avvikelser |
+|---|---|---|---|---|---|
+| 1 | 2026-12-01 | `025347e` | 30 | 24 | 6 |
+
+### Automatiserade tester
+Ännu inte implementerade. Resultat från CI redovisas här när
+pipelinen är på plats.
+
+| Nivå | Antal | Godkända | Senaste körning |
+|---|---|---|---|
+| Enhet | – | – | – |
+| Integration | – | – | – |
+| API | – | – | – |
+
+### Avvikelser
+| ID | Beskrivning | Felet låg i | Krav | Regressionstest | Status |
+|---|---|---|---|---|---|
+| AV-01 | Negativa bud godtas | Kod | Budgivning: minst startpris | – | Öppen |
+| AV-02 | Bud på 0 godtas | Kod | Budgivning: minst startpris | – | Öppen |
+| AV-03 | Lägre bud än nuvarande godtas | Kod | Budgivning: minst 1 kr högre | – | Öppen |
+| AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | – | Öppen |
+| AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
+| AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | – | Öppen |
+
+## 7. Kvarvarande risker och begränsningar
+
+## 7. Kvarvarande risker och begränsningar
+
+### Det som inte testas
+| Område | Varför | Konsekvens |
+|---|---|---|
+| Prestanda och belastning | Utanför projektets tidsram | Okänt hur API:et beter sig vid hög last |
+| Samtidighet | Testas med ett fåtal parallella anrop, inte uttömmande | Sällsynta kapplöpningsfel kan finnas kvar |
+| Webbläsarbeteende | API:et har inget gränssnitt, testas via Postman och xUnit | Cookie-hantering i webbläsare är overifierad |
+
+### Kända begränsningar i systemet
+- Sessioner lagras i serverns minne. De försvinner vid omstart och
+  fungerar inte om API:et körs på flera instanser.
+- Inget CSRF-skydd utöver SameSite-cookien.
+- Ingen minimilängd på lösenord.
+
+### Säkerhetsrisk och föreslagen åtgärd
+**Risk:** Inloggningen saknar begränsning av antalet försök.
+**Konsekvens:** En angripare kan automatiskt gissa lösenord, särskilt
+eftersom korta lösenord godtas.
+**Åtgärd:** Rate limiting på `POST /api/auth/login` med ASP.NET Cores
+inbyggda rate limiter, samt krav på minsta lösenordslängd vid
+registrering. Båda kan verifieras med API-tester.
+
+### Miljöskillnader
+Automatiserade tester körs mot MySQL i Docker, medan API:et driftsätts
+i [molntjänst]. Skillnader i konfiguration och databasversion kan ge
+fel som inte syns i CI. Smoke test efter driftsättning minskar men tar
+inte bort risken.
+
+### Begränsningar i testningen
+- Tester och kod bygger på samma tolkning av reglerna. Är en regel
+  fel tänkt från början kan både kod och test vara fel samtidigt.
+  Vi minskar risken genom att jämföra regler, kod, tester och
+  dokumentation löpande.
+- AI-stöd har använts för testförslag. AI-genererade tester granskas,
+  och avsiktlig feländring används för att kontrollera att testerna
+  faktiskt upptäcker fel.
+- Godkända tester visar att de testade fallen fungerar, inte att
+  systemet är felfritt.
+
+### Accepterade risker
+Inga ännu.

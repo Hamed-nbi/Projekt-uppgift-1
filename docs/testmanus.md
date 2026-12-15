@@ -1,0 +1,190 @@
+# Testmanus – Simple Auctions API
+
+Manuella testfall framtagna genom utforskande testning i Postman. Varje testfall har förutsättningar, testdata, steg och förväntat resultat. Faktiskt resultat antecknas vid genomförandet.
+
+## Testomgång
+
+| Fält | Värde |
+|---|---|
+| Datum | 2026-12-01 |
+| Testare | Philip Sandberg |
+| Version (commit) | `025347e` |
+| Miljö | Lokal, `http://localhost:5000`, MySQL i Docker |
+| Verktyg | Postman, samlingen `Simple Auctions` |
+
+## Testdata
+
+| Användare | E-post | Lösenord | Roll |
+|---|---|---|---|
+| Säljare | `seller@example.test` | `DemoPassword123!` | Skapar auktioner |
+| Köpare | `buyer@example.test` | `DemoPassword123!` | Lägger bud |
+
+Auktion 1: skapad av säljaren, `endTime` = `2030-01-01T12:00:00Z`.
+
+## Teckenförklaring
+
+- **Status**: ✅ Godkänd · ❌ Avvikelse · ⏭️ Ej genomförd
+- **Automatisera**: föreslagen testnivå för automatisering – *Enhet*, *Integration*, *API* eller *Manuell* (behålls manuellt)
+
+---
+
+## 1. Grundflöde
+
+| ID | Testfall | Förutsättning | Steg och testdata | Förväntat | Faktiskt | Status | Automatisera |
+|---|---|---|---|---|---|---|---|
+| G-01 | Skapa användare | E-posten finns inte | `POST /api/users` `{"email":"seller@example.test","password":"DemoPassword123!"}` | 201, svar med `id` och `email`, ingen hash | 201, `id` och `email`, ingen hash | ✅ | API |
+| G-02 | Logga in | G-01 klar | `POST /api/auth/login` med säljarens uppgifter | 200, sessionscookie sätts | 200, cookie sattes | ✅ | API |
+| G-03 | Kolla inloggning | Inloggad | `GET /api/auth/login` | 200, `authenticated: true` | 200, `authenticated: true` | ✅ | API |
+| G-04 | Skapa auktion | Inloggad som säljare | `POST /api/auctions` `{"name":"Gammal synt","endTime":"2030-01-01T12:00:00Z"}` | 201, `Location`-header, svar med `id` | 201, auktion med `id` | ✅ | API |
+| G-05 | Lista auktioner | Minst en auktion finns | `GET /api/auctions` | 200, lista som innehåller auktionen | 200, auktionen finns i listan | ✅ | API |
+| G-06 | Visa auktion | Auktion 1 finns | `GET /api/auctions/1` | 200, `ended: false`, `currentPrice: null` om inga bud | 200, `ended: false` | ✅ | API |
+| G-07 | Lägg bud | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":100}` | 201, budet returneras | 201, budet returnerades | ✅ | API |
+| G-08 | Visa bud | G-07 klar | `GET /api/auctions/1/bids` | 200, budet finns, högst först | 200, budet listas | ✅ | Integration |
+| G-09 | Visa egen användare | Inloggad | `GET /api/users/{eget id}` | 200, `id` och `email` | 200, `id` och `email` | ✅ | API |
+| G-10 | Logga ut | Inloggad | `DELETE /api/auth/login` | 204, efteråt ger G-03 401 | 204, G-03 gav sedan 401 | ✅ | API |
+
+## 2. Felfall och åtkomst
+
+| ID | Testfall | Förutsättning | Steg och testdata | Förväntat | Faktiskt | Status | Automatisera |
+|---|---|---|---|---|---|---|---|
+| F-01 | Skapa auktion ej inloggad | Utloggad | `POST /api/auctions` `{"name":"Test","endTime":"2030-01-01T12:00:00Z"}` | 401 | 401 | ✅ | API |
+| F-02 | Lägg bud ej inloggad | Utloggad | `POST /api/auctions/1/bids` `{"amount":100}` | 401 | 401 | ✅ | API |
+| F-03 | Fel lösenord | Användaren finns | `POST /api/auth/login` `{"email":"seller@example.test","password":"FelLosenord"}` | 401 | 401 | ✅ | API |
+| F-04 | Dubblett användare | G-01 klar | `POST /api/users` med samma e-post | 409 | 409 | ✅ | Integration |
+| F-05 | Kolla inloggning ej inloggad | Utloggad | `GET /api/auth/login` | 401 | 401 | ✅ | API |
+| F-06 | Sluttid bakåt i tiden | Inloggad | `POST /api/auctions` `{"name":"Test","endTime":"2020-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet |
+| F-07 | Bud med tre decimaler | Inloggad | `POST /api/auctions/1/bids` `{"amount":10.555}` | 400 | 400 | ✅ | Enhet |
+| F-08 | Bud på okänd auktion | Inloggad | `POST /api/auctions/99999/bids` `{"amount":100}` | 404 | 404 | ✅ | API |
+| F-09 | Visa annan användare | Inloggad som användare 1 | `GET /api/users/2` | 403 | 403 | ✅ | API |
+
+## 3. Gränsvärden
+
+| ID | Testfall | Förutsättning | Steg och testdata | Förväntat | Faktiskt | Status | Automatisera |
+|---|---|---|---|---|---|---|---|
+| B-01 | Namn 200 tecken | Inloggad | `POST /api/auctions`, `name` med exakt 200 tecken | 201 | 201 | ✅ | Enhet |
+| B-02 | Namn 201 tecken | Inloggad | `POST /api/auctions`, `name` med 201 tecken | 400 | 400 | ✅ | Enhet |
+| B-03 | Tomt namn | Inloggad | `POST /api/auctions` `{"name":"","endTime":"2030-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet |
+| B-04 | Största tillåtna belopp | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":9999999999.99}` | 201 | 201 | ✅ | Integration |
+| B-05 | Bud med två decimaler | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":10.55}` | 201 | 201 | ✅ | Enhet |
+
+## 4. Misstänkta buggar
+
+Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avvikelser förs in i avsnitt 5.
+
+| ID | Testfall | Förutsättning | Steg och testdata | Förväntat | Faktiskt | Status | Automatisera |
+|---|---|---|---|---|---|---|---|
+| X-01 | Negativt bud | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":-50}` | 400 | 201, budet sparades | ❌ | Enhet |
+| X-02 | Bud på 0 | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":0}` | 400 | 201, budet sparades | ❌ | Enhet |
+| X-03 | Lägre bud än nuvarande | Bud på 100 finns | `POST /api/auctions/1/bids` `{"amount":50}` | 400 | 201, budet sparades | ❌ | Enhet |
+| X-04 | Säljaren budar på egen auktion | Inloggad som säljaren av auktionen | `POST /api/auctions/{id}/bids` `{"amount":500}` | 400 eller 403 | 201, budet sparades | ❌ | Enhet |
+| X-05 | För stort bud | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":99999999999}` | 400 | 500 Internal Server Error | ❌ | Enhet + Integration |
+| X-06 | Bud efter sluttid | Auktion med `endTime` om 30 s, vänta tills den passerat, inloggad som köpare | `POST /api/auctions/{id}/bids` `{"amount":100}` och sedan `GET /api/auctions/{id}` | 400, budet räknas inte som vinnare | 201, sent bud räknas som vinnare (`ended: true`) | ❌ | Enhet (med `TimeProvider`) |
+
+## 5. Avvikelser
+
+### AV-01: Negativa bud godtas
+
+| Fält | Värde |
+|---|---|
+| Testfall | X-01 |
+| Upptäckt | 2026-12-01, av Philip Sandberg |
+| Allvarlighet | Hög |
+| Förväntat | 400, budet avvisas |
+| Faktiskt | 201, budet sparas |
+| Felet ligger i | Kod. `BidRules.Validate` kontrollerar bara antal decimaler. |
+| Krav som berörs | Budregler i `Rules/AuctionRules.md` |
+| Åtgärd | Rättas med TDD |
+| Regressionstest | Fylls i när testet finns |
+| Status | Öppen |
+
+### AV-02: Bud på 0 godtas
+
+| Fält | Värde |
+|---|---|
+| Testfall | X-02 |
+| Upptäckt | 2026-12-01, av Philip Sandberg |
+| Allvarlighet | Hög |
+| Förväntat | 400, budet avvisas |
+| Faktiskt | 201, budet sparas |
+| Felet ligger i | Kod. Samma orsak som AV-01. |
+| Krav som berörs | Budregler i `Rules/AuctionRules.md` |
+| Åtgärd | Rättas med TDD |
+| Regressionstest | Fylls i när testet finns |
+| Status | Öppen |
+
+### AV-03: Bud lägre än nuvarande högsta godtas
+
+| Fält | Värde |
+|---|---|
+| Testfall | X-03 |
+| Upptäckt | 2026-12-01, av Philip Sandberg |
+| Allvarlighet | Hög |
+| Förväntat | 400, budet avvisas |
+| Faktiskt | 201, budet sparas |
+| Felet ligger i | Kod. `BidRepository.Create` jämför inte med högsta bud. |
+| Krav som berörs | Budregler i `Rules/AuctionRules.md` |
+| Åtgärd | Rättas med TDD |
+| Regressionstest | Fylls i när testet finns |
+| Status | Öppen |
+
+### AV-04: Säljaren kan buda på egen auktion
+
+| Fält | Värde |
+|---|---|
+| Testfall | X-04 |
+| Upptäckt | 2026-12-01, av Philip Sandberg |
+| Allvarlighet | Medel |
+| Förväntat | 400 eller 403 |
+| Faktiskt | 201, budet sparas |
+| Felet ligger i | Kod. Ingen kontroll av `seller_id` mot `buyer_id`. |
+| Krav som berörs | Budregler i `Rules/AuctionRules.md` |
+| Åtgärd | Rättas med TDD |
+| Regressionstest | Fylls i när testet finns |
+| Status | Öppen |
+
+### AV-05: För stort belopp ger serverfel
+
+| Fält | Värde |
+|---|---|
+| Testfall | X-05 |
+| Upptäckt | 2026-12-01, av Philip Sandberg |
+| Allvarlighet | Medel |
+| Förväntat | 400 med felmeddelande |
+| Faktiskt | 500, databasen avvisar värdet |
+| Felet ligger i | Kod. Kolumnen är `DECIMAL(12,2)` och beloppet valideras inte mot maxvärdet. |
+| Krav som berörs | Budregler i `Rules/AuctionRules.md` |
+| Åtgärd | Rättas med TDD |
+| Regressionstest | Fylls i när testet finns |
+| Status | Öppen |
+
+### AV-06: Bud godtas efter sluttid
+
+| Fält | Värde |
+|---|---|
+| Testfall | X-06 |
+| Upptäckt | 2026-12-01, av Philip Sandberg |
+| Allvarlighet | Hög |
+| Förväntat | 400, auktionen är avslutad |
+| Faktiskt | 201, och det sena budet räknas som vinnare |
+| Felet ligger i | Kod. `BidRepository.Create` kontrollerar inte `end_time`. |
+| Krav som berörs | Budregler i `Rules/AuctionRules.md` |
+| Åtgärd | Rättas med TDD |
+| Regressionstest | Fylls i när testet finns |
+| Status | Öppen |
+
+## 6. Observationer
+
+- `GET /api/auctions` listar även avslutade auktioner och visar inte status.
+- Lösenord saknar minimilängd, så `"a"` godtas.
+- Ingen begränsning av antalet misslyckade inloggningsförsök.
+
+## 7. Vad den manuella testningen tillförde
+
+**Vad utforskandet hittade**
+README:n anger bara en budregel, belopp får max ha två decimaler. Genom att testa negativa belopp, noll, lägre än nuvarande bud etc hittades sex avvikelser (AV-01 - AV-06). Ingen av de framgick i specifikationen. De visar istället vad specifikationen saknar.
+
+**Vad som var svårt manuellt**
+Tidsberoende fall som X-06 kräver att man väntar på att sluttiden passerar och resultatet beror på exakt timing. Fall som kräver olika inloggade användare blev omständiga, eftersom man var tvungen att logga ut och in mellan stegen. Samtidiga bud är väldigt svårt att testa för hand och därför inte genomförts. De här fallen passar bättre för automatisering.
+
+**Vad som automatiseras och vad som förblir manuellt**
+Statuskoder, åtkomstkontroll och budregler upprepas vid varje ändring och automatiseras på API- och enhetsnivå. Manuellt behåller vi utforskande sessioner när ny funktionalitet läggs till.

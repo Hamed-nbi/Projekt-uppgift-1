@@ -1,0 +1,7 @@
+$kind: http-request
+url: http://localhost:5000/api/auctions/1/bids
+method: POST
+body:
+  type: json
+  content: '{"amount":100}'
+order: 2000
