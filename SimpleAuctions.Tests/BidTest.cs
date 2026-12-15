@@ -1,6 +1,3 @@
-
-using Microsoft.Extensions.Configuration;
-using SimpleAuctions.Repositories;
 using SimpleAuctions.Rules;
 using Xunit;
 
@@ -8,21 +5,6 @@ namespace SimpleAuctions.Tests;
 
 public class BidTests
 {
-    private readonly BidRepository _repository;
-
-    public BidTests()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:AuctionDatabase"] =
-                    "Server=localhost;Port=3306;Database=simpleauctions_test;User ID=root;Password=kurslosenord;"
-            })
-            .Build();
-
-        _repository = new BidRepository(configuration);
-    }
-
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
