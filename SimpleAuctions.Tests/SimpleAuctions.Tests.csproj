@@ -23,4 +23,9 @@
     <ProjectReference Include="..\SimpleAuctions.csproj" />
   </ItemGroup>
 
+      <ItemGroup>
+    <None Include="..\Database\schema.sql" Link="Database\schema.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Database\seed-test.sql" Link="Database\seed-test.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
