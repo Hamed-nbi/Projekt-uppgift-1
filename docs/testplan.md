@@ -59,38 +59,57 @@ Vi verifierar statuskoder, svar och dataeffekter samt inloggning, utloggning och
 Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. För centrala regler gör vi en avsiktlig feländring i koden för att kontrollera att testet faktiskt upptäcker det.
 
 ## 4. Testmiljö och testdata
+
 ### Testmiljöer
-| Miljö | Används till | Databas |
-|---|---|---|
-| Lokal utveckling | Manuell testning i Postman | `simple_auctions` (MySQL i Docker) |
-| Lokal testkörning | `dotnet test` | `simple_auctions_test` (MySQL i Docker) |
-| CI | Automatiska tester vid push och pull request | MySQL-container i GitHub Actions |
-| Driftsatt | Kontroll efter leverans | Molndatabas |
+| Miljö | Används till | Databas | Status |
+|---|---|---|---|
+| Lokal utveckling | `dotnet run`, manuell testning i Postman | `user10` på kursens MySQL-server | I bruk |
+| Lokal testkörning | `dotnet test SimpleAuctions.slnx` | `user10_tests` på kursens MySQL-server | I bruk |
+| CI | Automatiska tester vid push och pull request | MySQL-container i GitHub Actions | Planerad |
+| Driftsatt | Kontroll efter leverans | Molndatabas | Planerad |
+
+Automatiserade tester körs aldrig mot utvecklingsdatabasen.
 
 ### Testdatabas
-Testdatabasen skapas med samma schema som produktionsdatabasen
-(`Database/script.sql`). Före varje testkörning töms tabellerna och
-känd testdata läggs in från `Database/seed-test.sql`. Varje test
-startar därmed från samma utgångsläge, vilket gör resultaten
-upprepbara.
+Integrationstesterna använder hjälpklassen `TestDatabase`. Före testerna tar
+`TestDatabase.ResetAsync()` bort alla tabeller i testdatabasen, skapar dem från
+`Database/schema.sql` och laddar känd testdata från `Database/seed-test.sql`.
+Varje test startar därmed från samma utgångsläge, och testdatabasen följer alltid
+repots schema.
+
+Två skydd gör testkörningen säker och stabil:
+- **Rätt databas:** testerna vägrar köra om databasnamnet inte slutar på `_tests`.
+  Det är viktigt eftersom samma databaskonto har full behörighet även på
+  utvecklingsdatabasen.
+- **Ingen parallellkörning:** alla databastester ligger i xUnit-collectionen
+  `Database`, som körs en i taget. Annars kan en återställning ske mitt i ett annat
+  test och ge slumpmässigt röda resultat.
 
 ### Testdata
-All testdata är påhittad. E-postadresser använder domänen `.test`.
+All testdata är påhittad och använder fasta datum (2030 för pågående och 2020 för
+avslutade auktioner), så att resultaten inte ändras över tid.
 
-| Data | Syfte |
+| Data i `seed-test.sql` | Syfte |
 |---|---|
-| Säljare | Skapar auktioner, testar att säljare inte får buda på egen auktion |
+| Säljare (`seller@example.test`) | Skapar auktioner, testar att säljare inte får buda på egen auktion |
 | Köpare 1 och 2 | Budar mot varandra, testar höjningsregel och vinnare |
-| Admin | Testar avbrytning av auktion och admin-behörighet |
 | Användare utan aktivitet | Testar tomma listor |
-| Pågående auktion utan bud | Första bud och startpris |
+| Pågående auktion utan bud | Första bud |
 | Pågående auktion med bud | Höjningsregel |
 | Avslutad auktion med bud | Vinnare och slutpris |
 | Avslutad auktion utan bud | Ingen vinnare |
-| Avbruten auktion | Inga bud, ingen vinnare |
+
+Admin-användare och avbruten auktion läggs till när kolumnerna för admin och avbrytning
+finns i schemat. Tester som loggar in registrerar egna användare via API:et, eftersom
+seed-datan inte innehåller giltiga lösenordshashar.
 
 ### Konfiguration
-Anslutningsuppgifter hanteras utanför källkoden: user-secrets lokalt, GitHub Secrets i CI och miljövariabler i molntjänsten.
+Anslutningsuppgifter hanteras utanför källkoden:
+- API:et lokalt: user-secrets (`ConnectionStrings:AuctionDatabase`).
+- Testerna lokalt: miljövariabeln `ConnectionStrings__AuctionDatabase`.
+- CI: GitHub Secrets (planerat). Driftsatt API: molntjänstens miljövariabler (planerat).
+
+Instruktioner finns i README.
 
 ## 5. CI/CD
 Pipelinen körs med GitHub Actions vid varje push och pull request
@@ -128,14 +147,25 @@ Detaljerade testfall och resultat finns i `testmanus.md`.
 | 1 | 2026-12-01 | `025347e` | 30 | 24 | 6 |
 
 ### Automatiserade tester
-Ännu inte implementerade. Resultat från CI redovisas här när
+Körs med `dotnet test SimpleAuctions.slnx`. Resultat från CI redovisas här när
 pipelinen är på plats.
 
-| Nivå | Antal | Godkända | Senaste körning |
+| Nivå | Testklasser | Antal | Godkända | Senaste körning |
+|---|---|---|---|---|
+| Enhet | `UserRulesTests`, `BidTests` | 51 | 51 | 2026-12-15, lokalt |
+| Integration | `TestDatabaseTests`, `AuctionTests` | 6 | 6 | 2026-12-15, lokalt |
+| API | – | 0 | – | Ej implementerade |
+
+### Analys av misslyckade tester och fel i miljön
+| Datum | Symptom | Felet låg i | Orsak och åtgärd |
 |---|---|---|---|
-| Enhet | – | – | – |
-| Integration | – | – | – |
-| API | – | – | – |
+| 2026-12-01 | Alla anrop mot databasen gav 500 (`Access denied`) | Miljö | Databasanvändaren saknade rätt host eller lösenord. Användaren skapades om. |
+| 2026-12-15 | `dev` saknade plötsligt alla tester | Versionshantering | PR #5 slogs ihop till `main`, och revert-PR:en (#6) till `dev`. Rättat genom att ångra revert-commiten (PR #8). Visar behovet av CI och skyddade grenar. |
+| 2026-12-15 | `AuctionTests` kunde inte skapa auktioner mot `user10_tests` | Testdata / schema | Databasen hade kolumnen `description NOT NULL`, som saknas i repots schema och kod. Testdatabasen återskapas nu från repots `schema.sql`. Avvikelsen kvarstår i `user10`. |
+| 2026-12-15 | Bygget misslyckades med `MSB3030` och allt längre sökvägar | Miljö (byggkonfiguration) | API-projektet kopierade testprojektets filer. Testmappen utesluts nu helt med `DefaultItemExcludes`. |
+
+### Avsiktlig feländring
+Ej genomförd ännu.
 
 ### Avvikelser
 | ID | Beskrivning | Felet låg i | Krav | Regressionstest | Status |
