@@ -48,9 +48,10 @@ public class BidRepository(IConfiguration configuration)
         await connection.OpenAsync();
 
         DateTimeOffset endTime;
+        decimal startPrice;
 
         await using (var command = new MySqlCommand("""
-            SELECT end_time
+            SELECT end_time, start_price
             FROM auctions
             WHERE id = @id;
             """, connection))
@@ -64,6 +65,8 @@ public class BidRepository(IConfiguration configuration)
 
             endTime = new DateTimeOffset(DateTime.SpecifyKind(
                 reader.GetDateTime("end_time"), DateTimeKind.Utc));
+
+            startPrice = reader.GetDecimal("start_price");
         }
 
         string? error = BidRules.Validate(amount);
@@ -92,13 +95,22 @@ public class BidRepository(IConfiguration configuration)
 
         if (highestBid is null)
         {
-            if (amount < 1m)
-                return (null, "Bid amount must be at least 1.", true);
+            error = BidRules.LowestBidPossible(amount);
+
+            if (error is not null)
+                return (null, error, true);
+
+            error = BidRules.ValidateFirstBid(amount, startPrice);
+
+            if (error is not null)
+                return (null, error, true);
         }
         else
         {
-            if (amount < highestBid.Value + 1m)
-                return (null, "Bid must be at least 1 kr higher than the current bid.", true);
+            error = BidRules.ValidateNextBid(amount, highestBid.Value);
+
+            if (error is not null)
+                return (null, error, true);
         }
 
         var now = DateTimeOffset.UtcNow;

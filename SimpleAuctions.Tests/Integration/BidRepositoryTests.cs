@@ -109,11 +109,12 @@ public class BidRepositoryTests
         int buyerId = (int)buyer.LastInsertedId;
 
         await using var auction = new MySqlCommand("""
-            INSERT INTO auctions (name, end_time, seller_id)
-            VALUES (@name, @endTime, @sellerId);
+            INSERT INTO auctions (name, start_price, end_time, seller_id)
+            VALUES (@name, @startPrice, @endTime, @sellerId);
             """, connection);
 
         auction.Parameters.AddWithValue("@name", $"Test auction {uniqueId}");
+        auction.Parameters.AddWithValue("@startPrice", 100.00m);
         auction.Parameters.AddWithValue("@endTime",
             endTime ?? DateTime.UtcNow.AddDays(1));
         auction.Parameters.AddWithValue("@sellerId", sellerId);
@@ -123,5 +124,22 @@ public class BidRepositoryTests
         int auctionId = (int)auction.LastInsertedId;
 
         return (buyerId, auctionId);
+    }
+
+    [Fact]
+    public async Task Create_BidBelowStartPrice_ReturnsError()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, auctionId) = await CreateTestAuction();
+
+        var result = await repository.Create(auctionId, 99, buyerId);
+
+        Assert.Null(result.Bid);
+        Assert.NotNull(result.Error);
+
+        var bids = await repository.GetByAuction(auctionId);
+
+        Assert.Empty(bids);
     }
 }
