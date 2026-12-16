@@ -112,31 +112,53 @@ Anslutningsuppgifter hanteras utanför källkoden:
 Instruktioner finns i README.
 
 ## 5. CI/CD
-Pipelinen körs med GitHub Actions vid varje push och pull request
-mot `main`. Driftsättning sker endast från `main` och endast när alla
-föregående steg är godkända.
 
-| Steg | Innehåll | Syfte |
-|---|---|---|
-| 1. Bygg | `dotnet build` | Fångar kompileringsfel |
-| 2. Enhetstester | `dotnet test` (enhetstester) | Snabb återkoppling på regler och validering |
-| 3. Integrations- och API-tester | `dotnet test` mot MySQL-container | Verifierar databasåtkomst, endpoints och behörighet |
-| 4. Testresultat | TRX-filer sparas som artefakt | Gör resultaten granskningsbara |
-| 5. Statisk kodanalys | [Verktyg] | Hittar fel och säkerhetsproblem utan att köra koden |
-| 6. Dependency gate | `dotnet list package --vulnerable --include-transitive` | Stoppar sårbara beroenden |
-| 7. Driftsättning | Publicering till [molntjänst] | Levererar godkänd version |
-| 8. Smoke test | Anrop till driftsatt API | Verifierar att leveransen fungerar |
+Pipelinen finns i `.github/workflows/ci.yml` och körs med GitHub Actions vid varje
+push och pull request mot `dev` och `main`. Den består av tre jobb som körs parallellt.
+Resultatet syns längst ner i varje pull request och under fliken Actions.
+
+| Jobb | Innehåll | Syfte | Stoppar? |
+|---|---|---|---|
+| Bygg och testa | `dotnet build` och `dotnet test SimpleAuctions.slnx` mot en MySQL-container (`ci_tests`) | Fångar kompileringsfel och verifierar regler, validering och databasåtkomst | Ja, vid fel |
+| Dependency gate | `dotnet list package --vulnerable --include-transitive` | Stoppar leverans av sårbara beroenden | Ja, vid High eller Critical |
+| Statisk kodanalys | CodeQL för C# | Hittar fel och säkerhetsproblem utan att köra koden | Nej, fynd rapporteras under Security |
+
+Enhetstester och integrationstester körs i samma steg. Integrationstesterna använder
+samma `TestDatabase` som lokalt: tabellerna skapas från `Database/schema.sql` och fylls
+med `Database/seed-test.sql`. CI testar därmed alltid repots schema, oberoende av
+kursens server.
+
+### Testresultat
+Testresultaten sparas som TRX-fil i artefakten `test-results` och visas som tabell under
+Checks i varje pull request. Därmed kan resultaten granskas i efterhand.
 
 ### Regel för dependency gate
-Leveransen stoppas om något beroende, direkt eller transitivt, har en
-känd sårbarhet med allvarlighetsgrad High eller Critical. Low och
-Moderate loggas men stoppar inte leveransen. Gränsen är vald så att
-allvarliga risker alltid blockeras, medan mindre fynd inte stoppar
-arbetet utan bedöms manuellt.
+Leveransen stoppas om något beroende, direkt eller transitivt, har en känd sårbarhet
+med allvarlighetsgrad High eller Critical. Low och Moderate loggas men stoppar inte
+leveransen. Gränsen är vald så att allvarliga risker alltid blockeras, medan mindre fynd
+inte stoppar arbetet utan bedöms manuellt.
+
+### Verifiering av dependency gate
+Regeln verifierades i en testgren där paketet `Newtonsoft.Json 12.0.1`, som har en känd
+sårbarhet med nivå High, lades till med flit (PR #16, stängd utan merge). Jobbet
+Dependency gate stoppade leveransen medan övriga kontroller gick igenom.
+
+![PR med endast Dependency gate rött](bilder/dependency-gate-pr.png)
+![Logg: sårbart paket och stopp enligt regeln](bilder/dependency-gate-logg.png)
 
 ### Secrets och konfiguration
-Anslutninsuppgifter lagras i GitHub Secrets och i molntjänstens miljövariabler. Inga secrets finns i repositoryt.
+- **CI-databasen** är en container som skapas och raderas vid varje körning. Lösenordet
+  i workflow-filen skyddar därför ingen data och är ingen hemlighet.
+- **Riktiga anslutningsuppgifter** (kursens server, molntjänsten) finns aldrig i
+  repositoryt. De sätts med user-secrets och miljövariabler lokalt, och med GitHub
+  Secrets och molntjänstens miljövariabler vid driftsättning.
 
+### Planerat
+- **Driftsättning:** ett fjärde jobb som körs endast från `main` och endast när övriga
+  jobb är godkända (`needs`).
+- **Smoke test:** anrop till det driftsatta API:et efter leverans.
+- **Skyddade grenar:** "Bygg och testa" och "Dependency gate" ska krävas som godkända
+  innan merge till `dev` och `main`.
 
 ## 6. Resultat och avvikelser
 ### Manuella testomgångar
@@ -166,7 +188,16 @@ pipelinen är på plats.
 | 2026-12-15 | Bygget misslyckades med `MSB3030` och allt längre sökvägar | Miljö (byggkonfiguration) | API-projektet kopierade testprojektets filer. Testmappen utesluts nu helt med `DefaultItemExcludes`. |
 
 ### Avsiktlig feländring
-Ej genomförd ännu.
+För att kontrollera att testerna faktiskt upptäcker fel ändrades villkoret i
+`BidRules.Validate` från `amount <= 0` till `amount < 0` i en testgren (PR #17, stängd
+utan merge). Ändringen återinför AV-02 (bud på 0 godtas).
+
+Resultat: jobbet Bygg och testa blev rött med exakt ett misslyckat test,
+`Validate_InvalidAmount_ReturnsError(amount: 0)`. Fallen med -1 och -100 gick igenom.
+Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller var gröna.
+
+![PR med Bygg och testa rött](bilder/felandring-pr.png)
+![Testrapport med det misslyckade testet](bilder/felandring-logg.png)
 
 ### Avvikelser
 | ID | Beskrivning | Felet låg i | Krav | Regressionstest | Status |
