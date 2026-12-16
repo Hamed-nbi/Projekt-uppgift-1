@@ -3,5 +3,5 @@ url: http://localhost:5000/api/auctions
 method: POST
 body:
   type: json
-  content: '{"name":"Gammal synt","endTime":"2030-01-01T12:00:00Z"}'
+  content: '{"name":"Gammal synt","description":"Fungerar fint","startPrice":500,"endTime":"2030-01-01T12:00:00Z"}'
 order: 9000
