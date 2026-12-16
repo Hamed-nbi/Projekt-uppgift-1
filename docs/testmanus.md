@@ -12,6 +12,16 @@ Manuella testfall framtagna genom utforskande testning i Postman. Varje testfall
 | Miljö | Lokal, `http://localhost:5000`, MySQL i Docker |
 | Verktyg | Postman, samlingen `Simple Auctions` |
 
+## Testomgång 2
+
+| Fält | Värde |
+|---|---|
+| Datum | 2026-12-16 |
+| Testare | Philip Sandberg |
+| Version (commit) | `9cd1bb9` |
+| Miljö | Lokal, API mot user10_tests (seed-data) |
+| Verktyg | Postman, samlingen `Simple Auctions` |
+
 ## Testdata
 
 | Användare | E-post | Lösenord | Roll |
@@ -94,8 +104,8 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Felet ligger i | Kod. `BidRules.Validate` kontrollerar bara antal decimaler. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Rättas med TDD |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Regressionstest | `BidTests.Validate_InvalidAmount_ReturnsError` (-1, -100) |
+| Status | Rättad |
 
 ### AV-02: Bud på 0 godtas
 
@@ -109,8 +119,8 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Felet ligger i | Kod. Samma orsak som AV-01. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Rättas med TDD |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Regressionstest | `BidTests.Validate_InvalidAmount_ReturnsError` (0), verifierad med avsiktlig feländring (PR #17) |
+| Status | Rättad |
 
 ### AV-03: Bud lägre än nuvarande högsta godtas
 
@@ -124,8 +134,8 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Felet ligger i | Kod. `BidRepository.Create` jämför inte med högsta bud. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Rättas med TDD |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Regressionstest | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidTests.NextBid_JustBelow_ReturnsError` |
+| Status | Rättad |
 
 ### AV-04: Säljaren kan buda på egen auktion
 
@@ -138,7 +148,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Faktiskt | 201, budet sparas |
 | Felet ligger i | Kod. Ingen kontroll av `seller_id` mot `buyer_id`. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
-| Åtgärd | Rättas med TDD |
+| Åtgärd | Rättas med TDD. Omtestad 2026-12-16 (testomgång 2): oförändrat |
 | Regressionstest | Fylls i när testet finns |
 | Status | Öppen |
 
@@ -153,7 +163,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Faktiskt | 500, databasen avvisar värdet |
 | Felet ligger i | Kod. Kolumnen är `DECIMAL(12,2)` och beloppet valideras inte mot maxvärdet. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
-| Åtgärd | Rättas med TDD |
+| Åtgärd | Rättas med TDD. Omtestad 2026-12-16 (testomgång 2): oförändrat |
 | Regressionstest | Fylls i när testet finns |
 | Status | Öppen |
 
@@ -169,7 +179,21 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Felet ligger i | Kod. `BidRepository.Create` kontrollerar inte `end_time`. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Rättas med TDD |
-| Regressionstest | Fylls i när testet finns |
+| Regressionstest | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` |
+| Status | Rättad |
+
+### AV-07: Budreglerna finns på två ställen och säger olika saker
+
+| Fält | Värde |
+|---|---|
+| Upptäckt | 2026-12-16, vid granskning av kod mot regler |
+| Allvarlighet | Medel |
+| Förväntat | En regel: nytt bud minst 1 kr högre (`AuctionRules.md`), testad där den används |
+| Faktiskt | `BidRepository` kräver minst 1 kr högre och kontrollerar sluttid med egen kod. `BidRules.ValidateNextBid` godtar allt som är högre (100,01 efter 100), och `BidRules.CheckTime` anropas inte. Enhetstesterna testar alltså inte koden som körs |
+| Felet ligger i | Kod (dubblerad logik, avvikelse mellan regler och kod) |
+| Krav som berörs | Budgivning: minst 1 kr högre. Sluttid |
+| Åtgärd | `BidRepository` ska anropa `BidRules`, och `ValidateNextBid` ska följa regeln |
+| Regressionstest | – |
 | Status | Öppen |
 
 ## 6. Observationer
@@ -177,6 +201,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 - `GET /api/auctions` listar även avslutade auktioner och visar inte status.
 - Lösenord saknar minimilängd, så `"a"` godtas.
 - Ingen begränsning av antalet misslyckade inloggningsförsök.
+- Inloggning mot en användare vars lösenordshash är ogiltig ger 500 i stället för 401. Upptäckt i testomgång 2 mot seed-data. Låg allvarlighet: uppstår bara vid felaktig data i databasen.
 
 ## 7. Vad den manuella testningen tillförde
 
@@ -188,3 +213,21 @@ Tidsberoende fall som X-06 kräver att man väntar på att sluttiden passerar oc
 
 **Vad som automatiseras och vad som förblir manuellt**
 Statuskoder, åtkomstkontroll och budregler upprepas vid varje ändring och automatiseras på API- och enhetsnivå. Manuellt behåller vi utforskande sessioner när ny funktionalitet läggs till.
+
+
+## 8. Testomgång 2: omtest av avvikelser
+
+Datum: 2026-12-16. Version: `9cd1bb9`. API mot `user10_tests` med känd seed-data.
+Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-buyer@example.test`).
+
+| ID | Testfall | Testdata | Förväntat | Faktiskt | Status |
+|---|---|---|---|---|---|
+| X-01 | Negativt bud | Auktion 1, `-50` | 400 | 400 | ✅ |
+| X-02 | Bud på 0 | Auktion 1, `0` | 400 | 400 | ✅ |
+| X-03 | Lägre bud än nuvarande | Auktion 2 (högsta 150), `50` | 400 | 400 | ✅ |
+| X-04 | Säljaren budar på egen auktion | Ny auktion, säljaren inloggad, `500` | 400 | 201 | ❌ |
+| X-05 | För stort bud | Auktion 1, `99999999999` | 400 | 500 | ❌ |
+| X-06 | Bud efter sluttid | Auktion 3 (avslutad), `300` | 400 | 400 | ✅ |
+| B-08 | Mindre än 1 kr högre | Auktion 2 (högsta 150), `150.99` | 400 | 400 | ✅ |
+| B-09 | Exakt 1 kr högre | Auktion 2 (högsta 150), `151` | 201 | 201 | ✅ |
+| – | Regression: mappen Felfall | Se avsnitt 2 | Oförändrat | Samma statuskoder som omgång 1 (401, 401, 401, 409, 400, 400, 404, 403) | ✅ |
