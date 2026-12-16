@@ -5,7 +5,7 @@ public static class BidRules
 {
     public static string? Validate(decimal amount)
     {
-        if (amount <= 0)
+        if (amount < 0)
             return "Bid amount must be greater than zero";
 
         if (decimal.Round(amount, 2) != amount)
