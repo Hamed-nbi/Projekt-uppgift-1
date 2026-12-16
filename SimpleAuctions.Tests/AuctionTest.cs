@@ -6,6 +6,7 @@ using Xunit;
 
 namespace SimpleAuctions.Tests;
 
+[Collection("Database")]
 public sealed class AuctionTests : IAsyncLifetime
 {
     private readonly string _connectionString;
