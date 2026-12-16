@@ -1,0 +1,127 @@
+using Microsoft.Extensions.Configuration;
+using MySqlConnector;
+using SimpleAuctions.Repositories;
+using Xunit;
+
+namespace SimpleAuctions.Tests.Integration;
+
+public class BidRepositoryTests
+{
+    private readonly BidRepository repository;
+
+    public BidRepositoryTests()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:AuctionDatabase"] =
+                    Environment.GetEnvironmentVariable("ConnectionStrings__AuctionDatabase")
+                    ?? throw new Exception("Missing database connection.")
+            })
+            .Build();
+
+        repository = new BidRepository(config);
+    }
+
+    [Fact]
+    public async Task GetByAuction_ReturnsBids()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, auctionId) = await CreateTestAuction();
+
+        await repository.Create(auctionId, 100, buyerId);
+        await repository.Create(auctionId, 101, buyerId);
+
+        var bids = await repository.GetByAuction(auctionId);
+
+        Assert.Equal(2, bids.Count);
+    }
+
+    [Fact]
+    public async Task Create_ValidBid_SavesToDatabase()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, auctionId) = await CreateTestAuction();
+
+        var result = await repository.Create(auctionId, 100, buyerId);
+
+        Assert.NotNull(result.Bid);
+        Assert.Null(result.Error);
+    }
+
+    [Fact]
+    public async Task Create_InvalidBid_ReturnsError()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, auctionId) = await CreateTestAuction();
+
+        var result = await repository.Create(auctionId, 0, buyerId);
+
+        Assert.Null(result.Bid);
+        Assert.NotNull(result.Error);
+    }
+
+    [Fact]
+    public async Task Create_EndedAuction_ReturnsError()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, auctionId) =
+            await CreateTestAuction(DateTime.UtcNow.AddDays(-1));
+
+        var result = await repository.Create(auctionId, 100, buyerId);
+
+        Assert.NotNull(result.Error);
+    }
+
+    private static async Task<(int BuyerId, int AuctionId)> CreateTestAuction(
+        DateTime? endTime = null)
+    {
+        var connectionString =
+            Environment.GetEnvironmentVariable("ConnectionStrings__AuctionDatabase")!;
+
+        await using var connection = new MySqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        var uniqueId = Guid.NewGuid().ToString("N");
+
+        await using var seller = new MySqlCommand("""
+            INSERT INTO users (email, password_hash)
+            VALUES (@email, 'test-hash');
+            """, connection);
+
+        seller.Parameters.AddWithValue("@email", $"seller-{uniqueId}@test.com");
+        await seller.ExecuteNonQueryAsync();
+
+        int sellerId = (int)seller.LastInsertedId;
+
+        await using var buyer = new MySqlCommand("""
+            INSERT INTO users (email, password_hash)
+            VALUES (@email, 'test-hash');
+            """, connection);
+
+        buyer.Parameters.AddWithValue("@email", $"buyer-{uniqueId}@test.com");
+        await buyer.ExecuteNonQueryAsync();
+
+        int buyerId = (int)buyer.LastInsertedId;
+
+        await using var auction = new MySqlCommand("""
+            INSERT INTO auctions (name, end_time, seller_id)
+            VALUES (@name, @endTime, @sellerId);
+            """, connection);
+
+        auction.Parameters.AddWithValue("@name", $"Test auction {uniqueId}");
+        auction.Parameters.AddWithValue("@endTime",
+            endTime ?? DateTime.UtcNow.AddDays(1));
+        auction.Parameters.AddWithValue("@sellerId", sellerId);
+
+        await auction.ExecuteNonQueryAsync();
+
+        int auctionId = (int)auction.LastInsertedId;
+
+        return (buyerId, auctionId);
+    }
+}
