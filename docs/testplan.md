@@ -187,7 +187,16 @@ pipelinen är på plats.
 | 2026-12-15 | Bygget misslyckades med `MSB3030` och allt längre sökvägar | Miljö (byggkonfiguration) | API-projektet kopierade testprojektets filer. Testmappen utesluts nu helt med `DefaultItemExcludes`. |
 
 ### Avsiktlig feländring
-Ej genomförd ännu.
+För att kontrollera att testerna faktiskt upptäcker fel ändrades villkoret i
+`BidRules.Validate` från `amount <= 0` till `amount < 0` i en testgren (PR #17, stängd
+utan merge). Ändringen återinför AV-02 (bud på 0 godtas).
+
+Resultat: jobbet Bygg och testa blev rött med exakt ett misslyckat test,
+`Validate_InvalidAmount_ReturnsError(amount: 0)`. Fallen med -1 och -100 gick igenom.
+Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller var gröna.
+
+![PR med Bygg och testa rött](bilder/felandring-pr.png)
+![Testrapport med det misslyckade testet](bilder/felandring-logg.png)
 
 ### Avvikelser
 | ID | Beskrivning | Felet låg i | Krav | Regressionstest | Status |
