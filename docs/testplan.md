@@ -145,6 +145,7 @@ Detaljerade testfall och resultat finns i `testmanus.md`.
 | Omgång | Datum | Version | Testfall | Godkända | Avvikelser |
 |---|---|---|---|---|---|
 | 1 | 2026-12-01 | `025347e` | 30 | 24 | 6 |
+| 2 | 2026-12-16 | `9cd1bb9` | 9 | 7 | 2 |
 
 ### Automatiserade tester
 Körs med `dotnet test SimpleAuctions.slnx`. Resultat från CI redovisas här när
@@ -170,14 +171,17 @@ Ej genomförd ännu.
 ### Avvikelser
 | ID | Beskrivning | Felet låg i | Krav | Regressionstest | Status |
 |---|---|---|---|---|---|
-| AV-01 | Negativa bud godtas | Kod | Budgivning: minst startpris | – | Öppen |
-| AV-02 | Bud på 0 godtas | Kod | Budgivning: minst startpris | – | Öppen |
-| AV-03 | Lägre bud än nuvarande godtas | Kod | Budgivning: minst 1 kr högre | – | Öppen |
+| AV-01 | Negativa bud godtas | Kod | Budgivning: minst startpris | `BidTests.Validate_InvalidAmount_ReturnsError` (-1, -100) | Rättad |
+| AV-02 | Bud på 0 godtas | Kod | Budgivning: minst startpris | `BidTests.Validate_InvalidAmount_ReturnsError` (0), verifierad med avsiktlig feländring (PR #17) | Rättad |
+| AV-03 | Lägre bud än nuvarande godtas | Kod | Budgivning: minst 1 kr högre | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidTests.NextBid_JustBelow_ReturnsError` | Rättad |
 | AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | – | Öppen |
 | AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
-| AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | – | Öppen |
+| AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
+| AV-07 | Budreglerna finns både i BidRules och BidRepository och skiljer sig åt | Kod | Budgivning: minst 1 kr högre. Sluttid | – | Öppen |
 
-## 7. Kvarvarande risker och begränsningar
+Regressionstesterna för AV-03 och AV-06 testar `BidRules`, men `BidRepository` kontrollerar
+höjning och sluttid med egen kod (AV-07).
+
 
 ## 7. Kvarvarande risker och begränsningar
 
