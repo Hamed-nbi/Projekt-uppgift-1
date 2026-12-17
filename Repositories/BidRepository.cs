@@ -49,9 +49,10 @@ public class BidRepository(IConfiguration configuration)
 
         DateTimeOffset endTime;
         decimal startPrice;
+        int sellerId;
 
         await using (var command = new MySqlCommand("""
-            SELECT end_time, start_price
+            SELECT end_time, start_price, seller_id
             FROM auctions
             WHERE id = @id;
             """, connection))
@@ -67,9 +68,15 @@ public class BidRepository(IConfiguration configuration)
                 reader.GetDateTime("end_time"), DateTimeKind.Utc));
 
             startPrice = reader.GetDecimal("start_price");
+            sellerId = reader.GetInt32("seller_id");
         }
 
         string? error = BidRules.Validate(amount);
+
+        if (error is not null)
+            return (null, error, true);
+
+        error = BidRules.ValidateSellerBid(buyerId, sellerId);
 
         if (error is not null)
             return (null, error, true);

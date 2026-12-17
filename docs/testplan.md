@@ -205,7 +205,7 @@ Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller va
 | AV-01 | Negativa bud godtas | Kod | Budgivning: minst startpris | `BidTests.Validate_InvalidAmount_ReturnsError` (-1, -100) | Rättad |
 | AV-02 | Bud på 0 godtas | Kod | Budgivning: minst startpris | `BidTests.Validate_InvalidAmount_ReturnsError` (0), verifierad med avsiktlig feländring (PR #17) | Rättad |
 | AV-03 | Lägre bud än nuvarande godtas | Kod | Budgivning: minst 1 kr högre | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidTests.NextBid_JustBelow_ReturnsError` | Rättad |
-| AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | – | Öppen |
+| AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` | Rättad; 65/65 tester passerade |
 | AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
 | AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
 | AV-07 | Budreglerna finns både i BidRules och BidRepository och skiljer sig åt | Kod | Budgivning: minst 1 kr högre. Sluttid | – | Öppen |

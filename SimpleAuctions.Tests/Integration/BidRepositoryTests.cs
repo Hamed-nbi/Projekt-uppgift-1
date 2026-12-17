@@ -28,7 +28,7 @@ public class BidRepositoryTests
     {
         await TestDatabase.ResetAsync();
 
-        var (buyerId, auctionId) = await CreateTestAuction();
+        var (buyerId, _, auctionId) = await CreateTestAuction();
 
         await repository.Create(auctionId, 100, buyerId);
         await repository.Create(auctionId, 101, buyerId);
@@ -43,7 +43,7 @@ public class BidRepositoryTests
     {
         await TestDatabase.ResetAsync();
 
-        var (buyerId, auctionId) = await CreateTestAuction();
+        var (buyerId, _, auctionId) = await CreateTestAuction();
 
         var result = await repository.Create(auctionId, 100, buyerId);
 
@@ -56,7 +56,7 @@ public class BidRepositoryTests
     {
         await TestDatabase.ResetAsync();
 
-        var (buyerId, auctionId) = await CreateTestAuction();
+        var (buyerId, _, auctionId) = await CreateTestAuction();
 
         var result = await repository.Create(auctionId, 0, buyerId);
 
@@ -69,7 +69,7 @@ public class BidRepositoryTests
     {
         await TestDatabase.ResetAsync();
 
-        var (buyerId, auctionId) =
+        var (buyerId, _, auctionId) =
             await CreateTestAuction(DateTime.UtcNow.AddDays(-1));
 
         var result = await repository.Create(auctionId, 100, buyerId);
@@ -77,7 +77,7 @@ public class BidRepositoryTests
         Assert.NotNull(result.Error);
     }
 
-    private static async Task<(int BuyerId, int AuctionId)> CreateTestAuction(
+    private static async Task<(int BuyerId, int SellerId, int AuctionId)> CreateTestAuction(
         DateTime? endTime = null)
     {
         var connectionString =
@@ -123,7 +123,7 @@ public class BidRepositoryTests
 
         int auctionId = (int)auction.LastInsertedId;
 
-        return (buyerId, auctionId);
+        return (buyerId, sellerId, auctionId);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class BidRepositoryTests
     {
         await TestDatabase.ResetAsync();
 
-        var (buyerId, auctionId) = await CreateTestAuction();
+        var (buyerId, _, auctionId) = await CreateTestAuction();
 
         var result = await repository.Create(auctionId, 99, buyerId);
 
@@ -140,6 +140,21 @@ public class BidRepositoryTests
 
         var bids = await repository.GetByAuction(auctionId);
 
+        Assert.Empty(bids);
+    }
+
+    [Fact]
+    public async Task Create_SellerCannotBidOnOwnAuction_ReturnsError()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (_, sellerId, auctionId) = await CreateTestAuction();
+        var result = await repository.Create(auctionId, 100m, sellerId);
+
+        Assert.Null(result.Bid);
+        Assert.NotNull(result.Error);
+
+        var bids = await repository.GetByAuction(auctionId);
         Assert.Empty(bids);
     }
 }

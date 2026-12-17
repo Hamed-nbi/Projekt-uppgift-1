@@ -14,6 +14,14 @@ public static class BidRules
         return null;
     }
 
+    public static string? ValidateSellerBid(int buyerId, int sellerId)
+    {
+        if (buyerId == sellerId)
+            return "Seller cannot bid on their own auction";
+
+        return null;
+    }
+
     public static string? ValidateFirstBid(decimal amount, decimal startPrice)
     {
         if (amount < startPrice)

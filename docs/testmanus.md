@@ -148,9 +148,9 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Faktiskt | 201, budet sparas |
 | Felet ligger i | Kod. Ingen kontroll av `seller_id` mot `buyer_id`. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
-| Åtgärd | Rättas med TDD. Omtestad 2026-12-16 (testomgång 2): oförändrat |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Åtgärd | Säljarens ID jämförs med budgivarens före lagring |
+| Regressionstest | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` |
+| Status | Rättad; hela testsviten passerade (65/65) |
 
 ### AV-05: För stort belopp ger serverfel
 
@@ -241,4 +241,4 @@ Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-b
 | Bud under startpris | 400 | | |
 | Bud under högsta bud | 400 | | |
 | Bud med minst 1 kr höjning | 201 | | |
-| Bud efter sluttid | 400 | | | 
+| Bud efter sluttid | 400 | | |
