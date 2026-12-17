@@ -37,3 +37,8 @@
 - Varje auktion ska ha en budhistorik.
 - Historiken ska visa budbelopp, budgivare och tidpunkt.
 - Historiken ska finnas kvar efter att auktionen avslutats.
+
+## 8. Användare
+- E-post måste vara en giltig adress på högst 254 tecken och är unik.
+- E-post lagras med små bokstäver och utan inledande eller avslutande mellanslag.
+- Lösenord måste vara 8–128 tecken.

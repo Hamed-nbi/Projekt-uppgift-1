@@ -50,6 +50,17 @@ public class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyn
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
+    [Fact] // B-10
+    public async Task Register_PasswordShorterThan8Characters_Returns400()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/users",
+            new { email = "ny@example.test", password = "kort123" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact] // F-03
     public async Task Login_WrongPassword_Returns401()
     {

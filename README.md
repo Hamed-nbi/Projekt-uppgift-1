@@ -3,7 +3,9 @@
 REST-API för en engelsk auktion, byggt i C#/.NET 10 med Minimal API, MySQL och MySqlConnector.
 Projektet är vidareutvecklat och kvalitetssäkrat inom kursen **Test, integration, leverans**.
 
-Driftsatt API: *läggs till när driftsättningen är klar*
+Driftsatt API: https://simple-auctions-jzv0.onrender.com
+
+Gratisnivån på Render somnar efter 15 minuter utan trafik. Första anropet kan då ta ungefär en minut.
 
 ## Kom igång
 
@@ -99,11 +101,40 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 | POST | /api/auth/login | Logga in |
 | GET | /api/auth/login | Kontrollera inloggning |
 | DELETE | /api/auth/login | Logga ut |
-| GET | /api/auctions | Lista auktioner |
+| GET | /api/auctions | Lista, filtrera och sortera auktioner |
+| GET | /api/auctions/my-bids | Lista auktioner jag har budat på (inloggning krävs) |
 | GET | /api/auctions/{id} | Visa auktion, bud och resultat |
 | POST | /api/auctions | Skapa auktion |
 | GET | /api/auctions/{id}/bids | Visa öppna bud |
 | POST | /api/auctions/{id}/bids | Lägg bud |
+
+### Lista, filtrera och sortera auktioner
+
+`GET /api/auctions` visar alla auktioner som standard. Varje auktionsrad innehåller
+`ended` (`true` eller `false`) och `status` (`"ended"` eller `"active"`).
+Status beräknas från sluttiden i UTC: auktionen är avslutad när sluttiden har nåtts.
+
+| Parameter | Tillåtna värden | Standard | Beskrivning |
+|---|---|---|---|
+| `status` | `active`, `ended` | Alla auktioner | Filtrerar listan på status |
+| `sortBy` | `endTime`, `startPrice`, `currentPrice`, `name` | `endTime` | Väljer sorteringsfält |
+| `sortDirection` | `asc`, `desc` | `asc` | Väljer sorteringsriktning |
+
+Exempel:
+
+```text
+GET /api/auctions
+GET /api/auctions?status=active
+GET /api/auctions?status=ended
+GET /api/auctions?sortBy=startPrice&sortDirection=desc
+GET /api/auctions?sortBy=currentPrice&sortDirection=asc
+
+```
+
+Om en auktion saknar bud är `currentPrice` `null`. När listan sorteras på
+`currentPrice` används startpriset som sorteringsvärde för auktioner utan bud.
+Om två auktioner får samma sorteringsvärde kommer den med lägst ID först.
+Ogiltiga parametervärden ger `400 Bad Request`.
 
 Exempel på request bodies:
 

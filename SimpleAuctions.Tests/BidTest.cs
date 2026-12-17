@@ -6,6 +6,19 @@ namespace SimpleAuctions.Tests;
 public class BidTests
 {
     [Theory]
+    [InlineData(7, 7, true)]
+    [InlineData(8, 7, false)]
+    public void ValidateSellerBid_ReturnsExpectedResult(
+        int buyerId, int sellerId, bool shouldReturnError)
+    {
+        var result = BidRules.ValidateSellerBid(buyerId, sellerId);
+
+        if (shouldReturnError)
+            Assert.NotNull(result);
+        else
+            Assert.Null(result);
+    }
+    [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(-100)]
@@ -14,6 +27,22 @@ public class BidTests
         var result = BidRules.Validate(amount);
 
         Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Validate_AboveMaximumAmount_ReturnsError()
+    {
+        var result = BidRules.Validate(10_000_000_000m);
+
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Validate_MaximumAmount_ReturnsNull()
+    {
+        var result = BidRules.Validate(9_999_999_999.99m);
+
+        Assert.Null(result);
     }
 
     [Theory]
@@ -79,6 +108,7 @@ public class BidTests
     [Theory]
     [InlineData(100, 100)]
     [InlineData(90, 100)]
+    [InlineData(100.99, 100)]
     public void ValidateNextBid_NotHigherAmount_ReturnsError(decimal amount, decimal highestBid)
     {
         var result = BidRules.ValidateNextBid(amount, highestBid);

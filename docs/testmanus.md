@@ -76,6 +76,8 @@ Auktion 1: skapad av säljaren, `endTime` = `2030-01-01T12:00:00Z`.
 | B-03 | Tomt namn | Inloggad | `POST /api/auctions` `{"name":"","endTime":"2030-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet |
 | B-04 | Största tillåtna belopp | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":9999999999.99}` | 201 | 201 | ✅ | Integration |
 | B-05 | Bud med två decimaler | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":10.55}` | 201 | 201 | ✅ | Enhet |
+| B-10 | Lösenord 7 tecken | E-posten finns inte | `POST /api/users` med lösenord `kort123` | 400 | 400 | ✅ | API: AuthApiTests.Register_PasswordShorterThan8Characters_Returns400. Enhet: UserRulesTests.Validate_Password7Characters_ReturnsError |
+| B-11 | Lösenord 8 tecken | E-posten finns inte | `POST /api/users` med lösenord `lösen123` | 201 | 201 | ✅ | Enhet: UserRulesTests.Validate_Password8Characters_ReturnsNoError |
 
 ## 4. Misstänkta buggar
 
@@ -148,9 +150,9 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Faktiskt | 201, budet sparas |
 | Felet ligger i | Kod. Ingen kontroll av `seller_id` mot `buyer_id`. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
-| Åtgärd | Rättas med TDD. Omtestad 2026-12-16 (testomgång 2): oförändrat |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Åtgärd | Säljarens ID jämförs med budgivarens före lagring |
+| Regressionstest | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` |
+| Status | Rättad; hela testsviten passerade (65/65) |
 
 ### AV-05: För stort belopp ger serverfel
 
@@ -160,12 +162,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-01, av Philip Sandberg |
 | Allvarlighet | Medel |
 | Förväntat | 400 med felmeddelande |
-| Faktiskt | 500, databasen avvisar värdet |
+| Faktiskt | Integrationstestet verifierar att budet avvisas och inte sparas. Endpointen mappar felet till 400. |
 | Felet ligger i | Kod. Kolumnen är `DECIMAL(12,2)` och beloppet valideras inte mot maxvärdet. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
-| Åtgärd | Rättas med TDD. Omtestad 2026-12-16 (testomgång 2): oförändrat |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Åtgärd | `BidRules.Validate` avvisar belopp över 9 999 999 999,99 kr före databasskrivning. |
+| Regressionstest | `BidTests.Validate_AboveMaximumAmount_ReturnsError`, `BidTests.Validate_MaximumAmount_ReturnsNull`, `BidRepositoryTests.Create_AboveMaximumAmount_ReturnsErrorWithoutSaving` |
+| Status | Rättad; tester passerade |
 
 ### AV-06: Bud godtas efter sluttid
 
@@ -189,12 +191,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-16, vid granskning av kod mot regler |
 | Allvarlighet | Medel |
 | Förväntat | En regel: nytt bud minst 1 kr högre (`AuctionRules.md`), testad där den används |
-| Faktiskt | `BidRepository` kräver minst 1 kr högre och kontrollerar sluttid med egen kod. `BidRules.ValidateNextBid` godtar allt som är högre (100,01 efter 100), och `BidRules.CheckTime` anropas inte. Enhetstesterna testar alltså inte koden som körs |
+| Faktiskt | Vid upptäckten godkände `BidRules.ValidateNextBid` höjningar under 1 kr och repositoryt kontrollerade sluttiden separat. Efter ändringen avvisas 100,99 och 101 godtas efter ett bud på 100. |
 | Felet ligger i | Kod (dubblerad logik, avvikelse mellan regler och kod) |
 | Krav som berörs | Budgivning: minst 1 kr högre. Sluttid |
-| Åtgärd | `BidRepository` ska anropa `BidRules`, och `ValidateNextBid` ska följa regeln |
-| Regressionstest | `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` testar sluttidskontrollen genom hela kedjan, inklusive `BidRepository`. Dubbleringen av reglerna kvarstår |
-| Status | Öppen |
+| Åtgärd | `BidRepository` använder `BidRules` för sluttidskontroll och budregler. `ValidateNextBid` kräver minst 1 kr höjning. |
+| Regressionstest | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase`, `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` |
+| Status | Rättad; feature-bid-testsviten passerade (72/72 före merge) |
 
 ### AV-08: Auktioner kunde inte skapas i utvecklingsdatabasen
 
@@ -212,8 +214,8 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 
 ## 6. Observationer
 
-- `GET /api/auctions` listar även avslutade auktioner och visar inte status.
-- Lösenord saknar minimilängd, så `"a"` godtas.
+- ~~Lösenord saknar minimilängd, så `"a"` godtas.~~ Åtgärdat 2026-12-17: lösenord kräver nu 8–128 tecken (regel 8 i `AuctionRules.md`).
+- `GET /api/auctions` - Historisk observation från testomgång 1: `GET /api/auctions` listade avslutade auktioner utan status. Funktionen har sedan ändrats. Den nya listningen testas i testomgång 3 och automatiseras i API-testerna.
 - Ingen begränsning av antalet misslyckade inloggningsförsök.
 - Inloggning mot en användare vars lösenordshash är ogiltig ger 500 i stället för 401. Upptäckt i testomgång 2 mot seed-data. Låg allvarlighet: uppstår bara vid felaktig data i databasen.
 
@@ -245,3 +247,27 @@ Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-b
 | B-08 | Mindre än 1 kr högre | Auktion 2 (högsta 150), `150.99` | 400 | 400 | ✅ |
 | B-09 | Exakt 1 kr högre | Auktion 2 (högsta 150), `151` | 201 | 201 | ✅ |
 | – | Regression: mappen Felfall | Se avsnitt 2 | Oförändrat | Samma statuskoder som omgång 1 (401, 401, 401, 409, 400, 400, 404, 403) | ✅ |
+
+## 9. Testomgång 3: listning, status och sortering
+
+| Verktyg | Postman, samlingen `Simple Auctions` |
+| ID | Testfall | Anrop | Förväntat resultat | Faktiskt resultat | Status | Automatisering |
+|---|---|---|---|---|---|---|
+| L-01 | Lista alla auktioner | `GET /api/auctions` | 200. Raderna innehåller `status` och `ended`; standardordningen är sluttid stigande.| ✅ | `AuctionApiTests.ListAuctions_NotLoggedIn_Returns200` |
+| L-02 | Filtrera pågående auktioner | `GET /api/auctions?status=active` | 200. Alla rader har `status: "active"` och `ended: false`.| ✅ | `AuctionApiTests.ListAuctions_StatusActive_ReturnsOnlyActiveAuctions` |
+| L-03 | Filtrera avslutade auktioner | `GET /api/auctions?status=ended` | 200. Alla rader har `status: "ended"` och `ended: true`. | ✅ | `AuctionApiTests.ListAuctions_StatusEnded_ReturnsOnlyEndedAuctions` |
+| L-04 | Sortera startpris fallande | `GET /api/auctions?sortBy=startPrice&sortDirection=desc` | 200. Startpriserna visas från högst till lägst. Med seed-data: 100, 100, 50, 50. | ✅ | `AuctionApiTests.ListAuctions_SortByStartPriceDescending_ReturnsHighestPriceFirst` |
+| L-05 | Ogiltig status | `GET /api/auctions?status=unknown` | 400 Bad Request. | ✅ | `AuctionApiTests.ListAuctions_InvalidStatus_Returns400` |
+L-01/L-02 testades mot user10 och L-03–L-05 mot user10_tests
+## Postman tester – Bid API
+
+| Testfall | Förväntat | Faktiskt | Status |
+|---|---|---|---|
+| Lägga giltigt bud | 201 | 201 | ✅ |
+| Hämta budhistorik | 200 | 200 | ✅ |
+| Bud under startpris | 400 | 400 | ✅ |
+| Bud under högsta bud | 400 | 400 | ✅ |
+| Bud med minst 1 kr höjning | 201 | 201 | ✅ |
+| Bud efter sluttid | 400 | 400 | ✅ |
+| `GET /api/auctions/my-bids`, utloggad | 401 | 401 | ✅ |
+| `GET /api/auctions/my-bids`, inloggad utan bud | 200 `[]` | 200 `[]` | ✅ |
