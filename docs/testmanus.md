@@ -148,9 +148,9 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Faktiskt | 201, budet sparas |
 | Felet ligger i | Kod. Ingen kontroll av `seller_id` mot `buyer_id`. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
-| Åtgärd | Rättas med TDD. Omtestad 2026-12-16 (testomgång 2): oförändrat |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Åtgärd | Säljarens ID jämförs med budgivarens före lagring |
+| Regressionstest | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` |
+| Status | Rättad; hela testsviten passerade (65/65) |
 
 ### AV-05: För stort belopp ger serverfel
 
@@ -160,12 +160,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-01, av Philip Sandberg |
 | Allvarlighet | Medel |
 | Förväntat | 400 med felmeddelande |
-| Faktiskt | 500, databasen avvisar värdet |
+| Faktiskt | Integrationstestet verifierar att budet avvisas och inte sparas. Endpointen mappar felet till 400. |
 | Felet ligger i | Kod. Kolumnen är `DECIMAL(12,2)` och beloppet valideras inte mot maxvärdet. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
-| Åtgärd | Rättas med TDD. Omtestad 2026-12-16 (testomgång 2): oförändrat |
-| Regressionstest | Fylls i när testet finns |
-| Status | Öppen |
+| Åtgärd | `BidRules.Validate` avvisar belopp över 9 999 999 999,99 kr före databasskrivning. |
+| Regressionstest | `BidTests.Validate_AboveMaximumAmount_ReturnsError`, `BidTests.Validate_MaximumAmount_ReturnsNull`, `BidRepositoryTests.Create_AboveMaximumAmount_ReturnsErrorWithoutSaving` |
+| Status | Rättad; tester passerade |
 
 ### AV-06: Bud godtas efter sluttid
 
@@ -189,12 +189,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-16, vid granskning av kod mot regler |
 | Allvarlighet | Medel |
 | Förväntat | En regel: nytt bud minst 1 kr högre (`AuctionRules.md`), testad där den används |
-| Faktiskt | `BidRepository` kräver minst 1 kr högre och kontrollerar sluttid med egen kod. `BidRules.ValidateNextBid` godtar allt som är högre (100,01 efter 100), och `BidRules.CheckTime` anropas inte. Enhetstesterna testar alltså inte koden som körs |
+| Faktiskt | Vid upptäckten godkände `BidRules.ValidateNextBid` höjningar under 1 kr och repositoryt kontrollerade sluttiden separat. Efter ändringen avvisas 100,99 och 101 godtas efter ett bud på 100. |
 | Felet ligger i | Kod (dubblerad logik, avvikelse mellan regler och kod) |
 | Krav som berörs | Budgivning: minst 1 kr högre. Sluttid |
-| Åtgärd | `BidRepository` ska anropa `BidRules`, och `ValidateNextBid` ska följa regeln |
-| Regressionstest | `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` testar sluttidskontrollen genom hela kedjan, inklusive `BidRepository`. Dubbleringen av reglerna kvarstår |
-| Status | Öppen |
+| Åtgärd | `BidRepository` använder `BidRules` för sluttidskontroll och budregler. `ValidateNextBid` kräver minst 1 kr höjning. |
+| Regressionstest | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase`, `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` |
+| Status | Rättad; feature-bid-testsviten passerade (72/72 före merge) |
 
 ### AV-08: Auktioner kunde inte skapas i utvecklingsdatabasen
 
@@ -245,3 +245,16 @@ Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-b
 | B-08 | Mindre än 1 kr högre | Auktion 2 (högsta 150), `150.99` | 400 | 400 | ✅ |
 | B-09 | Exakt 1 kr högre | Auktion 2 (högsta 150), `151` | 201 | 201 | ✅ |
 | – | Regression: mappen Felfall | Se avsnitt 2 | Oförändrat | Samma statuskoder som omgång 1 (401, 401, 401, 409, 400, 400, 404, 403) | ✅ |
+
+## Postman tester – Bid API
+
+| Testfall | Förväntat | Faktiskt | Status |
+|---|---|---|---|
+| Lägga giltigt bud | 201 | 201 | ✅ |
+| Hämta budhistorik | 200 | 200 | ✅ |
+| Bud under startpris | 400 | 400 | ✅ |
+| Bud under högsta bud | 400 | 400 | ✅ |
+| Bud med minst 1 kr höjning | 201 | 201 | ✅ |
+| Bud efter sluttid | 400 | 400 | ✅ |
+| `GET /api/auctions/my-bids`, utloggad | 401 | 401 | ✅ |
+| `GET /api/auctions/my-bids`, inloggad utan bud | 200 `[]` | 200 `[]` | ✅ |
