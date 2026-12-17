@@ -206,7 +206,7 @@ Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller va
 | AV-02 | Bud på 0 godtas | Kod | Budgivning: minst startpris | `BidTests.Validate_InvalidAmount_ReturnsError` (0), verifierad med avsiktlig feländring (PR #17) | Rättad |
 | AV-03 | Lägre bud än nuvarande godtas | Kod | Budgivning: minst 1 kr högre | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidTests.NextBid_JustBelow_ReturnsError` | Rättad |
 | AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` | Rättad; 65/65 tester passerade |
-| AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
+| AV-05 | För stort belopp gav 500 | Kod | Maxbud: 9 999 999 999,99 kr | `BidTests.Validate_AboveMaximumAmount_ReturnsError`, `BidTests.Validate_MaximumAmount_ReturnsNull`, `BidRepositoryTests.Create_AboveMaximumAmount_ReturnsErrorWithoutSaving` | Rättad; tester passerade |
 | AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
 | AV-07 | Budreglerna skiljde sig åt mellan BidRules och BidRepository | Kod | Budgivning: minst 1 kr högre. Sluttid | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase` | Rättad; 68/68 tester passerade |
 

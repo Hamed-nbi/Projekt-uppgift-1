@@ -187,4 +187,19 @@ public class BidRepositoryTests
         Assert.NotNull(result.Bid);
         Assert.Null(result.Error);
     }
+
+    [Fact]
+    public async Task Create_AboveMaximumAmount_ReturnsErrorWithoutSaving()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, _, auctionId) = await CreateTestAuction();
+        var result = await repository.Create(auctionId, 10_000_000_000m, buyerId);
+
+        Assert.Null(result.Bid);
+        Assert.NotNull(result.Error);
+
+        var bids = await repository.GetByAuction(auctionId);
+        Assert.Empty(bids);
+    }
 }

@@ -11,6 +11,9 @@ public static class BidRules
         if (decimal.Round(amount, 2) != amount)
             return "Amount can at most have two decimals";
 
+        if (amount > 9_999_999_999.99m)
+            return "Bid amount exceeds the maximum allowed amount";
+            
         return null;
     }
 

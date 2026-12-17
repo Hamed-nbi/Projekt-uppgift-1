@@ -29,6 +29,22 @@ public class BidTests
         Assert.NotNull(result);
     }
 
+    [Fact]
+    public void Validate_AboveMaximumAmount_ReturnsError()
+    {
+        var result = BidRules.Validate(10_000_000_000m);
+
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Validate_MaximumAmount_ReturnsNull()
+    {
+        var result = BidRules.Validate(9_999_999_999.99m);
+
+        Assert.Null(result);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(10)]
