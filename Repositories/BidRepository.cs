@@ -41,6 +41,39 @@ public class BidRepository(IConfiguration configuration)
         return bids;
     }
 
+    public async Task<List<Auction>> GetAuctionsByBuyer(int buyerId)
+    {
+        await using var connection = new MySqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        await using var command = new MySqlCommand("""
+            SELECT DISTINCT a.id, a.name, a.description, a.start_price, a.end_time, a.seller_id
+            FROM auctions a
+            INNER JOIN bids b ON b.auction_id = a.id
+            WHERE b.buyer_id = @buyer
+            ORDER BY a.id;
+            """, connection);
+
+        command.Parameters.AddWithValue("@buyer", buyerId);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        List<Auction> auctions = [];
+
+        while (await reader.ReadAsync())
+        {
+            auctions.Add(new Auction(
+                reader.GetInt32("id"),
+                reader.GetString("name"),
+                reader.GetString("description"),
+                reader.GetDecimal("start_price"),
+                new DateTimeOffset(DateTime.SpecifyKind(
+                    reader.GetDateTime("end_time"), DateTimeKind.Utc)),
+                reader.GetInt32("seller_id")));
+        }
+
+        return auctions;
+    }
+
     public async Task<(Bid? Bid, string? Error, bool Found)> Create(
         int auctionId, decimal amount, int buyerId)
     {
@@ -48,9 +81,11 @@ public class BidRepository(IConfiguration configuration)
         await connection.OpenAsync();
 
         DateTimeOffset endTime;
+        decimal startPrice;
+        int sellerId;
 
         await using (var command = new MySqlCommand("""
-            SELECT end_time
+            SELECT end_time, start_price, seller_id
             FROM auctions
             WHERE id = @id;
             """, connection))
@@ -64,6 +99,9 @@ public class BidRepository(IConfiguration configuration)
 
             endTime = new DateTimeOffset(DateTime.SpecifyKind(
                 reader.GetDateTime("end_time"), DateTimeKind.Utc));
+
+            startPrice = reader.GetDecimal("start_price");
+            sellerId = reader.GetInt32("seller_id");
         }
 
         string? error = BidRules.Validate(amount);
@@ -71,8 +109,15 @@ public class BidRepository(IConfiguration configuration)
         if (error is not null)
             return (null, error, true);
 
-        if (DateTimeOffset.UtcNow >= endTime)
-            return (null, "Auction has ended.", true);
+        error = BidRules.ValidateSellerBid(buyerId, sellerId);
+
+        if (error is not null)
+            return (null, error, true);
+
+        error = BidRules.CheckTime(DateTimeOffset.UtcNow, endTime);
+
+        if (error is not null)
+            return (null, error, true);
 
         decimal? highestBid = null;
 
@@ -92,13 +137,22 @@ public class BidRepository(IConfiguration configuration)
 
         if (highestBid is null)
         {
-            if (amount < 1m)
-                return (null, "Bid amount must be at least 1.", true);
+            error = BidRules.LowestBidPossible(amount);
+
+            if (error is not null)
+                return (null, error, true);
+
+            error = BidRules.ValidateFirstBid(amount, startPrice);
+
+            if (error is not null)
+                return (null, error, true);
         }
         else
         {
-            if (amount < highestBid.Value + 1m)
-                return (null, "Bid must be at least 1 kr higher than the current bid.", true);
+            error = BidRules.ValidateNextBid(amount, highestBid.Value);
+
+            if (error is not null)
+                return (null, error, true);
         }
 
         var now = DateTimeOffset.UtcNow;

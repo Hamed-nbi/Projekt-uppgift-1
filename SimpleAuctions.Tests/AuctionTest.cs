@@ -95,7 +95,11 @@ public sealed class AuctionTests : IAsyncLifetime
     [Fact]
     public async Task GetAll_ContainsAuctionCreatedForTest()
     {
-        var result = await _repository.GetAll();
+        var result = await _repository.GetAll(
+            status: null,
+            sortBy: "endTime",
+            sortDirection: "asc",
+            now: DateTimeOffset.UtcNow);
 
         Assert.Contains(result, auction => auction.Id == _auction!.Id);
     }

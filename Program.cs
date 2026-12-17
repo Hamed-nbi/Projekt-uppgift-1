@@ -1,7 +1,7 @@
-using Microsoft.AspNetCore.Identity;
-using SimpleAuctions.Endpoints;
-using SimpleAuctions.Models;
-using SimpleAuctions.Repositories;
+    using Microsoft.AspNetCore.Identity;
+    using SimpleAuctions.Endpoints;
+    using SimpleAuctions.Models;
+    using SimpleAuctions.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<UserRepository>();
