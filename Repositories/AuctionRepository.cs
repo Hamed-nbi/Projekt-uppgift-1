@@ -13,7 +13,7 @@ public class AuctionRepository(IConfiguration configuration)
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
         await using var command = new MySqlCommand(
-            "SELECT id, name, end_time, seller_id FROM auctions ORDER BY id;", connection);
+            "SELECT id, name, description, start_price, end_time, seller_id FROM auctions ORDER BY id;", connection);
         await using var reader = await command.ExecuteReaderAsync();
         List<Auction> auctions = [];
         while (await reader.ReadAsync())
@@ -26,28 +26,34 @@ public class AuctionRepository(IConfiguration configuration)
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
         await using var command = new MySqlCommand(
-            "SELECT id, name, end_time, seller_id FROM auctions WHERE id = @id;", connection);
+            "SELECT id, name, description, start_price, end_time, seller_id FROM auctions WHERE id = @id;", connection);
         command.Parameters.AddWithValue("@id", id);
         await using var reader = await command.ExecuteReaderAsync();
         return await reader.ReadAsync() ? ReadAuction(reader) : null;
     }
 
-    public async Task<Auction> Create(string name, DateTimeOffset endTime, int sellerId)
-    {
-        await using var connection = new MySqlConnection(connectionString);
-        await connection.OpenAsync();
-        await using var command = new MySqlCommand("""
-            INSERT INTO auctions (name, end_time, seller_id) VALUES (@name, @end, @seller);
-            """, connection);
-        command.Parameters.AddWithValue("@name", name);
-        command.Parameters.AddWithValue("@end", endTime.UtcDateTime);
-        command.Parameters.AddWithValue("@seller", sellerId);
-        await command.ExecuteNonQueryAsync();
-        return new Auction(checked((int)command.LastInsertedId), name, endTime.ToUniversalTime(), sellerId);
-    }
+    public async Task<Auction> Create(string name, string description, decimal startPrice,
+    DateTimeOffset endTime, int sellerId)
+{
+    await using var connection = new MySqlConnection(connectionString);
+    await connection.OpenAsync();
+    await using var command = new MySqlCommand("""
+        INSERT INTO auctions (name, description, start_price, end_time, seller_id)
+        VALUES (@name, @description, @price, @end, @seller);
+        """, connection);
+    command.Parameters.AddWithValue("@name", name);
+    command.Parameters.AddWithValue("@description", description);
+    command.Parameters.AddWithValue("@price", startPrice);
+    command.Parameters.AddWithValue("@end", endTime.UtcDateTime);
+    command.Parameters.AddWithValue("@seller", sellerId);
+    await command.ExecuteNonQueryAsync();
+    return new Auction(checked((int)command.LastInsertedId), name, description, startPrice,
+        endTime.ToUniversalTime(), sellerId);
+}
 
     private static Auction ReadAuction(MySqlDataReader reader) => new(
-        reader.GetInt32("id"), reader.GetString("name"),
-        new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime("end_time"), DateTimeKind.Utc)),
-        reader.GetInt32("seller_id"));
+    reader.GetInt32("id"), reader.GetString("name"), reader.GetString("description"),
+    reader.GetDecimal("start_price"),
+    new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime("end_time"), DateTimeKind.Utc)),
+    reader.GetInt32("seller_id"));
 }

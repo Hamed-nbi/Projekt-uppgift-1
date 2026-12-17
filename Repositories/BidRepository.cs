@@ -47,7 +47,7 @@ public class BidRepository(IConfiguration configuration)
         await connection.OpenAsync();
 
         await using var command = new MySqlCommand("""
-            SELECT DISTINCT a.id, a.name, a.end_time, a.seller_id
+            SELECT DISTINCT a.id, a.name, a.description, a.start_price, a.end_time, a.seller_id
             FROM auctions a
             INNER JOIN bids b ON b.auction_id = a.id
             WHERE b.buyer_id = @buyer
@@ -64,6 +64,8 @@ public class BidRepository(IConfiguration configuration)
             auctions.Add(new Auction(
                 reader.GetInt32("id"),
                 reader.GetString("name"),
+                reader.GetString("description"),
+                reader.GetDecimal("start_price"),
                 new DateTimeOffset(DateTime.SpecifyKind(
                     reader.GetDateTime("end_time"), DateTimeKind.Utc)),
                 reader.GetInt32("seller_id")));
