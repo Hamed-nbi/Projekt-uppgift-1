@@ -195,9 +195,9 @@ pipelinen är på plats.
 
 | Nivå | Testklasser | Antal | Godkända | Senaste körning |
 |---|---|---|---|---|
-| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 71 | 71 | 2026-12-17, lokalt och CI |
+| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 73 | 73 | 2026-12-17, lokalt och CI |
 | Integration | `TestDatabaseTests`, `AuctionTests` | 6 | 6 | 2026-12-17, lokalt och CI |
-| API | `AuthApiTests`, `AuctionApiTests` | 15 | 15 | 2026-12-17, lokalt och CI |
+| API | `AuthApiTests`, `AuctionApiTests` | 16 | 16 | 2026-12-17, lokalt och CI |
 
 ### Analys av misslyckade tester och fel i miljön
 | Datum | Symptom | Felet låg i | Orsak och åtgärd |
@@ -248,15 +248,14 @@ höjning och sluttid med egen kod (AV-07). Sedan API-testerna infördes testas s
 - Sessioner lagras i serverns minne. De försvinner vid omstart och
   fungerar inte om API:et körs på flera instanser.
 - Inget CSRF-skydd utöver SameSite-cookien.
-- Ingen minimilängd på lösenord.
 
 ### Säkerhetsrisk och föreslagen åtgärd
 **Risk:** Inloggningen saknar begränsning av antalet försök.
-**Konsekvens:** En angripare kan automatiskt gissa lösenord, särskilt
-eftersom korta lösenord godtas.
-**Åtgärd:** Rate limiting på `POST /api/auth/login` med ASP.NET Cores
-inbyggda rate limiter, samt krav på minsta lösenordslängd vid
-registrering. Båda kan verifieras med API-tester.
+**Konsekvens:** En angripare kan automatiskt gissa lösenord.
+**Åtgärd, genomförd:** Krav på minst 8 tecken i lösenord vid registrering (regel 8 i
+`AuctionRules.md`), utvecklat med TDD och verifierat med `UserRulesTests` och
+`AuthApiTests.Register_PasswordShorterThan8Characters_Returns400`.
+**Åtgärd, kvarstår:** Användare som registrerade sig innan kravet infördes kan ha kortare lösenord.
 
 **Risk:** Det driftsatta API:et använder databaskontot `user10`, som har full behörighet även
 på utvecklings- och testdatabasen. Ett läckt lösenord från Render ger åtkomst till all data.
