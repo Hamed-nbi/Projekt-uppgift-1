@@ -3,7 +3,9 @@
 REST-API för en engelsk auktion, byggt i C#/.NET 10 med Minimal API, MySQL och MySqlConnector.
 Projektet är vidareutvecklat och kvalitetssäkrat inom kursen **Test, integration, leverans**.
 
-Driftsatt API: *läggs till när driftsättningen är klar*
+Driftsatt API: https://simple-auctions-jzv0.onrender.com
+
+Gratisnivån på Render somnar efter 15 minuter utan trafik. Första anropet kan då ta ungefär en minut.
 
 ## Kom igång
 
