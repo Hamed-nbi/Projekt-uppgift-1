@@ -3,7 +3,9 @@
 REST-API för en engelsk auktion, byggt i C#/.NET 10 med Minimal API, MySQL och MySqlConnector.
 Projektet är vidareutvecklat och kvalitetssäkrat inom kursen **Test, integration, leverans**.
 
-Driftsatt API: *läggs till när driftsättningen är klar*
+Driftsatt API: https://simple-auctions-jzv0.onrender.com
+
+Gratisnivån på Render somnar efter 15 minuter utan trafik. Första anropet kan då ta ungefär en minut.
 
 ## Kom igång
 
@@ -100,6 +102,7 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 | GET | /api/auth/login | Kontrollera inloggning |
 | DELETE | /api/auth/login | Logga ut |
 | GET | /api/auctions | Lista, filtrera och sortera auktioner |
+| GET | /api/auctions/my-bids | Lista auktioner jag har budat på (inloggning krävs) |
 | GET | /api/auctions/{id} | Visa auktion, bud och resultat |
 | POST | /api/auctions | Skapa auktion |
 | GET | /api/auctions/{id}/bids | Visa öppna bud |

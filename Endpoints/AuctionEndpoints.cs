@@ -59,6 +59,15 @@ public static class AuctionEndpoints
 
             return Results.Ok(auctions);
         });
+
+        group.MapGet("/my-bids", async (HttpContext context, BidRepository bids) =>
+        {
+            int? buyerId = context.Session.GetInt32("UserId");
+            if (buyerId is null)
+                return Results.Unauthorized();
+
+            return Results.Ok(await bids.GetAuctionsByBuyer(buyerId.Value));
+        });
         group.MapGet("/{id:int}", async (int id, AuctionRepository auctions, BidRepository bids) =>
         {
             var auction = await auctions.GetById(id);
