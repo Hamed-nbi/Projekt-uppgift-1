@@ -109,11 +109,12 @@ public class BidRepositoryTests
         int buyerId = (int)buyer.LastInsertedId;
 
         await using var auction = new MySqlCommand("""
-            INSERT INTO auctions (name, start_price, end_time, seller_id)
-            VALUES (@name, @startPrice, @endTime, @sellerId);
+            INSERT INTO auctions (name, description, start_price, end_time, seller_id)
+            VALUES (@name, @description, @startPrice, @endTime, @sellerId);
             """, connection);
 
         auction.Parameters.AddWithValue("@name", $"Test auction {uniqueId}");
+        auction.Parameters.AddWithValue("@description", "Test description");
         auction.Parameters.AddWithValue("@startPrice", 100.00m);
         auction.Parameters.AddWithValue("@endTime",
             endTime ?? DateTime.UtcNow.AddDays(1));
