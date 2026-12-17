@@ -107,6 +107,7 @@ förslag, och kontrollerat dem på följande sätt.
 - **Antaganden om miljön:** AI:n antog först en lokal MySQL i Docker. När vi granskade den riktiga
   miljön (kursens server) fick testdatabasens skydd ändras från namn som slutar på `_test` till
   `_tests`.
+- **Felaktig första diagnos** Hade problem med en ett av CI-testerna och tog hjälp av AI för att hitta vad. AI:n trodde först att de va att fanns dubbla    kolumnerna i schema.sql som var anledningen. Men det visade sig istället vara att budtesternas hjälpfunktion saknade en description som den var tvungen att ha. Alltså så var den första diagnosen ofullständig.
 
 
 ## Kvarstående
