@@ -175,7 +175,7 @@ pipelinen är på plats.
 
 | Nivå | Testklasser | Antal | Godkända | Senaste körning |
 |---|---|---|---|---|
-| Enhet | `UserRulesTests`, `BidTests` | 51 | 51 | 2026-12-15, lokalt |
+| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 71 | 71 | 2026-12-15, lokalt |
 | Integration | `TestDatabaseTests`, `AuctionTests` | 6 | 6 | 2026-12-15, lokalt |
 | API | – | 0 | – | Ej implementerade |
 
@@ -209,6 +209,7 @@ Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller va
 | AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
 | AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
 | AV-07 | Budreglerna finns både i BidRules och BidRepository och skiljer sig åt | Kod | Budgivning: minst 1 kr högre. Sluttid | – | Öppen |
+| AV-08 | Auktioner kunde inte skapas i utvecklingsdatabasen | Schema och kod | Skapa auktion: beskrivning, startpris och sluttid | `AuctionRulesTests`, `AuctionTests.Create_PersistsAuctionAndReturnsItsId`. Manuellt mot `user10` 2026-12-16: giltig auktion 201, utan beskrivning 400, startpris 0 400 | Rättad |
 
 Regressionstesterna för AV-03 och AV-06 testar `BidRules`, men `BidRepository` kontrollerar
 höjning och sluttid med egen kod (AV-07).

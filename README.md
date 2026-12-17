@@ -73,18 +73,20 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 
 | Tabell | Kolumner |
 | --- | --- |
-| users | id, email (unik), password_hash |
-| auctions | id, name, end_time, seller_id |
+| users | id, email (unik), password_hash, is_admin |
+| auctions | id, name, description, start_price, end_time, seller_id |
 | bids | id, amount, time, buyer_id, auction_id |
 
 - Auktionsreglerna (engelsk auktion) beskrivs i `Rules/AuctionRules.md`.
 - Inloggning krävs för att skapa auktioner och bud.
+- En auktion måste ha namn (1–200 tecken), beskrivning (1–1000 tecken), startpris (större än 0, högst två decimaler) och en framtida sluttid. Valideringen finns i `Rules/AuctionRules.cs`.
 - Ett bud måste vara större än 0, ha högst två decimaler och vara minst 1 kr högre än nuvarande högsta bud.
 - Bud godtas inte vid eller efter sluttiden.
 - Alla tider lagras i UTC. Skicka `endTime` som ISO 8601 med `Z` eller explicit offset.
 - Säljare och köpare tas från sessionen. Budets tid sätts av servern.
 - Auktionens status härleds från tiden.
-- Det finns inga startpriser, reservationspriser, dolda bud, adminroller, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
+- Startpris lagras, men första budet kontrolleras ännu inte mot startpriset. Kolumnen `is_admin` finns, men admin-funktionen är inte implementerad.
+- Det finns inga reservationspriser, dolda bud, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
 
 `GET /api/auctions/{id}` visar även `ended`, `currentPrice`, `winnerId` och `bids`. Pris är `null` före första budet och vinnare är `null` före avslut eller om bud saknas. Dessa värden lagras inte separat.
 
@@ -112,7 +114,7 @@ Exempel på request bodies:
 Samma format används för registrering och inloggning.
 
 ```json
-{ "name": "En gammal synt", "endTime": "2030-01-01T12:00:00Z" }
+{ "name": "En gammal synt", "description": "Fungerar fint", "startPrice": 500, "endTime": "2030-01-01T12:00:00Z" }
 ```
 
 ## Avgränsning
@@ -120,9 +122,3 @@ Samma format används för registrering och inloggning.
 Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashats med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
 
 
-### Kända avvikelser
-
-Utvecklingsdatabasen `user10` har kolumnerna `auctions.description`, `auctions.start_price` och
-`users.is_admin`, som ännu saknas i `Database/schema.sql` och i koden. Eftersom `description` är
-`NOT NULL` utan standardvärde kan `POST /api/auctions` misslyckas mot `user10`. Avvikelsen
-åtgärdas genom att schema, modeller och repository uppdateras.

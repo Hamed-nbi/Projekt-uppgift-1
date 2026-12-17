@@ -44,7 +44,8 @@ public sealed class AuctionTests : IAsyncLifetime
         _sellerId = checked((int)command.LastInsertedId);
 
         _auction = await _repository.Create(
-            "Testauktion", ToMySqlPrecision(DateTimeOffset.UtcNow.AddDays(1)), _sellerId);
+            "Testauktion", "Beskrivning för test", 250m,
+        ToMySqlPrecision(DateTimeOffset.UtcNow.AddDays(1)), _sellerId);
     }
 
     public async Task DisposeAsync()
@@ -79,6 +80,8 @@ public sealed class AuctionTests : IAsyncLifetime
         Assert.Equal("Testauktion", result.Name);
         Assert.Equal(_sellerId, result.SellerId);
         Assert.Equal(_auction.EndTime, result.EndTime);
+        Assert.Equal("Beskrivning för test", result.Description);
+        Assert.Equal(250m, result.StartPrice);
     }
 
     [Fact]
@@ -102,7 +105,7 @@ public sealed class AuctionTests : IAsyncLifetime
     {
         var endTime = ToMySqlPrecision(DateTimeOffset.UtcNow.AddDays(2));
 
-        var created = await _repository.Create("Ny testauktion", endTime, _sellerId);
+        var created = await _repository.Create("Ny testauktion", "Ny beskrivning", 99.50m, endTime, _sellerId);
         try
         {
             var stored = await _repository.GetById(created.Id);
@@ -112,6 +115,8 @@ public sealed class AuctionTests : IAsyncLifetime
             Assert.Equal("Ny testauktion", stored.Name);
             Assert.Equal(_sellerId, stored.SellerId);
             Assert.Equal(endTime.ToUniversalTime(), stored.EndTime);
+            Assert.Equal("Ny beskrivning", stored.Description);
+            Assert.Equal(99.50m, stored.StartPrice);
         }
         finally
         {

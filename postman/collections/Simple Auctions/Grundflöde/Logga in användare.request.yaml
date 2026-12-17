@@ -3,5 +3,5 @@ url: http://localhost:5000/api/auth/login
 method: POST
 body:
   type: json
-  content: '{"email":"seller@example.test","password":"DemoPassword123!"}'
+  content: '{"email":"philip@example.test","password":"DemoPassword123!"}'
 order: 10000

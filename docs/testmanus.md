@@ -196,6 +196,20 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Regressionstest | – |
 | Status | Öppen |
 
+### AV-08: Auktioner kunde inte skapas i utvecklingsdatabasen
+
+| Fält | Värde |
+|---|---|
+| Upptäckt | 2026-12-15, vid granskning av databasen i DBeaver |
+| Allvarlighet | Hög |
+| Förväntat | `POST /api/auctions` skapar en auktion (201) |
+| Faktiskt | `user10` hade kolumnerna `description` (NOT NULL), `start_price` och `is_admin`, som saknades i `schema.sql` och koden. Att skapa en auktion gav 500 |
+| Felet ligger i | Schema och kod: databasen och repot stämde inte överens |
+| Krav som berörs | Skapa auktion: beskrivning, startpris och sluttid |
+| Åtgärd | Kolumnerna lades till i `schema.sql`, seed-data, modell, DTO och repository. Valideringen flyttades till `AuctionRules` |
+| Regressionstest | `AuctionRulesTests`, `AuctionTests.Create_PersistsAuctionAndReturnsItsId`. Manuellt mot `user10` 2026-12-16: giltig auktion 201, utan beskrivning 400, startpris 0 400 |
+| Status | Rättad |
+
 ## 6. Observationer
 
 - `GET /api/auctions` listar även avslutade auktioner och visar inte status.
