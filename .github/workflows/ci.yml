@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Bygg och testa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write # för testrapporten
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          # Engångscontainer som bara finns under körningen. Inte en riktig hemlighet.
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: ci_tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-only-password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      ConnectionStrings__AuctionDatabase: "Server=127.0.0.1;Port=3306;Database=ci_tests;User ID=root;Password=ci-only-password;"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Återställ paket
+        run: dotnet restore SimpleAuctions.slnx
+
+      - name: Bygg
+        run: dotnet build SimpleAuctions.slnx --configuration Release --no-restore
+
+      - name: Kör tester
+        run: >
+          dotnet test SimpleAuctions.slnx --configuration Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory TestResults
+
+      - name: Spara testresultat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+
+      - name: Visa testrapport
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Testresultat
+          path: TestResults/*.trx
+          reporter: dotnet-trx
+
+  dependency-gate:
+    name: Dependency gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Återställ paket
+        run: dotnet restore SimpleAuctions.slnx
+
+      - name: Lista sårbara paket
+        run: |
+          dotnet list SimpleAuctions.slnx package --vulnerable --include-transitive
+          dotnet list SimpleAuctions.slnx package --vulnerable --include-transitive --format json > vulnerable.json
+
+      # Regel: leveransen stoppas om något beroende, direkt eller transitivt,
+      # har en känd sårbarhet med allvarlighetsgrad High eller Critical.
+      # Low och Moderate loggas men stoppar inte.
+      - name: Stoppa vid High eller Critical
+        run: |
+          count=$(jq '[.. | objects | select(has("severity")) | select(.severity == "High" or .severity == "Critical")] | length' vulnerable.json)
+          echo "Sårbarheter med High eller Critical: $count" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -gt 0 ]; then
+            echo "::error::Leveransen stoppas: $count beroende(n) med High- eller Critical-sårbarhet."
+            exit 1
+          fi
+          echo "Inga sårbarheter med High eller Critical." >> "$GITHUB_STEP_SUMMARY"
+
+  codeql:
+    name: Statisk kodanalys (CodeQL)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: csharp
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v3
+
+  deploy:
+    name: Driftsätt till Render
+    needs: [build-and-test, dependency-gate]
+    # Endast vid push till main, aldrig från pull requests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: https://simple-auctions-jzv0.onrender.com
+    steps:
+      - name: Starta publicering på Render
+        run: curl --fail --silent --show-error -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+
+      - name: Vänta på den nya versionen
+        run: |
+          for i in $(seq 1 40); do
+            commit=$(curl --silent --max-time 60 "$APP_URL/version" | jq -r '.commit' 2>/dev/null || true)
+            echo "Försök $i: driftsatt commit = $commit"
+            if [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "Ny version är igång."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Den nya versionen kom inte igång inom 10 minuter."
+          exit 1
+
+      - name: Smoke test
+        run: |
+          curl --fail --silent --show-error "$APP_URL/"
+          curl --fail --silent --show-error "$APP_URL/api/auctions"
+          echo "Smoke test godkänt: $APP_URL" >> "$GITHUB_STEP_SUMMARY"

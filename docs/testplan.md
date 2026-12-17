@@ -53,71 +53,118 @@ Budregler, validering och vinnarlogik testas isolerat med xUnit. I enhetstestern
 Integrationstester behövs för att vissa fel bara uppstår mot en riktig databas, till exempel kolumngränser (AV-05), unika index och samtidiga bud. 
 
 ### 3.4 API-tester
-Vi verifierar statuskoder, svar och dataeffekter samt inloggning, utloggning och tillåten respektive nekad åtkomst för varje skyddad endpoint. Testfallen bygger på testmanusen från den manuella testningen.
+API-testerna (`AuthApiTests`, `AuctionApiTests`) startar hela API:et i minnet med
+`WebApplicationFactory` och skickar riktiga HTTP-anrop mot det. De körs mot testdatabasen,
+som återställs före varje test med `TestDatabase.ResetAsync()`. Testerna verifierar
+statuskoder, svar och dataeffekter samt inloggning, utloggning och tillåten respektive nekad
+åtkomst för varje skyddad endpoint. Behörighet testas på den här nivån eftersom det är först
+här som hela kedjan med session, cookie och endpoint är med. Testfallen bygger på testmanusen
+från den manuella testningen, och varje test hänvisar till testfallets ID.
 
 ### 3.5 TDD
 Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. För centrala regler gör vi en avsiktlig feländring i koden för att kontrollera att testet faktiskt upptäcker det.
 
 ## 4. Testmiljö och testdata
+
 ### Testmiljöer
-| Miljö | Används till | Databas |
-|---|---|---|
-| Lokal utveckling | Manuell testning i Postman | `simple_auctions` (MySQL i Docker) |
-| Lokal testkörning | `dotnet test` | `simple_auctions_test` (MySQL i Docker) |
-| CI | Automatiska tester vid push och pull request | MySQL-container i GitHub Actions |
-| Driftsatt | Kontroll efter leverans | Molndatabas |
+| Miljö | Används till | Databas | Status |
+|---|---|---|---|
+| Lokal utveckling | `dotnet run`, manuell testning i Postman | `user10` på kursens MySQL-server | I bruk |
+| Lokal testkörning | `dotnet test SimpleAuctions.slnx` | `user10_tests` på kursens MySQL-server | I bruk |
+| CI | Automatiska tester vid push och pull request | MySQL-container i GitHub Actions | Planerad |
+| Driftsatt | Kontroll efter leverans | Molndatabas | Planerad |
+
+Automatiserade tester körs aldrig mot utvecklingsdatabasen.
 
 ### Testdatabas
-Testdatabasen skapas med samma schema som produktionsdatabasen
-(`Database/script.sql`). Före varje testkörning töms tabellerna och
-känd testdata läggs in från `Database/seed-test.sql`. Varje test
-startar därmed från samma utgångsläge, vilket gör resultaten
-upprepbara.
+Integrationstesterna använder hjälpklassen `TestDatabase`. Före testerna tar
+`TestDatabase.ResetAsync()` bort alla tabeller i testdatabasen, skapar dem från
+`Database/schema.sql` och laddar känd testdata från `Database/seed-test.sql`.
+Varje test startar därmed från samma utgångsläge, och testdatabasen följer alltid
+repots schema.
+
+Två skydd gör testkörningen säker och stabil:
+- **Rätt databas:** testerna vägrar köra om databasnamnet inte slutar på `_tests`.
+  Det är viktigt eftersom samma databaskonto har full behörighet även på
+  utvecklingsdatabasen.
+- **Ingen parallellkörning:** alla databastester ligger i xUnit-collectionen
+  `Database`, som körs en i taget. Annars kan en återställning ske mitt i ett annat
+  test och ge slumpmässigt röda resultat.
 
 ### Testdata
-All testdata är påhittad. E-postadresser använder domänen `.test`.
+All testdata är påhittad och använder fasta datum (2030 för pågående och 2020 för
+avslutade auktioner), så att resultaten inte ändras över tid.
 
-| Data | Syfte |
+| Data i `seed-test.sql` | Syfte |
 |---|---|
-| Säljare | Skapar auktioner, testar att säljare inte får buda på egen auktion |
+| Säljare (`seller@example.test`) | Skapar auktioner, testar att säljare inte får buda på egen auktion |
 | Köpare 1 och 2 | Budar mot varandra, testar höjningsregel och vinnare |
-| Admin | Testar avbrytning av auktion och admin-behörighet |
 | Användare utan aktivitet | Testar tomma listor |
-| Pågående auktion utan bud | Första bud och startpris |
+| Pågående auktion utan bud | Första bud |
 | Pågående auktion med bud | Höjningsregel |
 | Avslutad auktion med bud | Vinnare och slutpris |
 | Avslutad auktion utan bud | Ingen vinnare |
-| Avbruten auktion | Inga bud, ingen vinnare |
+
+Admin-användare och avbruten auktion läggs till när kolumnerna för admin och avbrytning
+finns i schemat. Tester som loggar in registrerar egna användare via API:et, eftersom
+seed-datan inte innehåller giltiga lösenordshashar.
 
 ### Konfiguration
-Anslutningsuppgifter hanteras utanför källkoden: user-secrets lokalt, GitHub Secrets i CI och miljövariabler i molntjänsten.
+Anslutningsuppgifter hanteras utanför källkoden:
+- API:et lokalt: user-secrets (`ConnectionStrings:AuctionDatabase`).
+- Testerna lokalt: miljövariabeln `ConnectionStrings__AuctionDatabase`.
+- CI: GitHub Secrets (planerat). Driftsatt API: molntjänstens miljövariabler (planerat).
+
+Instruktioner finns i README.
 
 ## 5. CI/CD
-Pipelinen körs med GitHub Actions vid varje push och pull request
-mot `main`. Driftsättning sker endast från `main` och endast när alla
-föregående steg är godkända.
 
-| Steg | Innehåll | Syfte |
-|---|---|---|
-| 1. Bygg | `dotnet build` | Fångar kompileringsfel |
-| 2. Enhetstester | `dotnet test` (enhetstester) | Snabb återkoppling på regler och validering |
-| 3. Integrations- och API-tester | `dotnet test` mot MySQL-container | Verifierar databasåtkomst, endpoints och behörighet |
-| 4. Testresultat | TRX-filer sparas som artefakt | Gör resultaten granskningsbara |
-| 5. Statisk kodanalys | [Verktyg] | Hittar fel och säkerhetsproblem utan att köra koden |
-| 6. Dependency gate | `dotnet list package --vulnerable --include-transitive` | Stoppar sårbara beroenden |
-| 7. Driftsättning | Publicering till [molntjänst] | Levererar godkänd version |
-| 8. Smoke test | Anrop till driftsatt API | Verifierar att leveransen fungerar |
+Pipelinen finns i `.github/workflows/ci.yml` och körs med GitHub Actions vid varje
+push och pull request mot `dev` och `main`. Den består av tre jobb som körs parallellt.
+Resultatet syns längst ner i varje pull request och under fliken Actions.
+
+| Jobb | Innehåll | Syfte | Stoppar? |
+|---|---|---|---|
+| Bygg och testa | `dotnet build` och `dotnet test SimpleAuctions.slnx` mot en MySQL-container (`ci_tests`) | Fångar kompileringsfel och verifierar regler, validering och databasåtkomst | Ja, vid fel |
+| Dependency gate | `dotnet list package --vulnerable --include-transitive` | Stoppar leverans av sårbara beroenden | Ja, vid High eller Critical |
+| Statisk kodanalys | CodeQL för C# | Hittar fel och säkerhetsproblem utan att köra koden | Nej, fynd rapporteras under Security |
+
+Enhetstester och integrationstester körs i samma steg. Integrationstesterna använder
+samma `TestDatabase` som lokalt: tabellerna skapas från `Database/schema.sql` och fylls
+med `Database/seed-test.sql`. CI testar därmed alltid repots schema, oberoende av
+kursens server.
+
+### Testresultat
+Testresultaten sparas som TRX-fil i artefakten `test-results` och visas som tabell under
+Checks i varje pull request. Därmed kan resultaten granskas i efterhand.
 
 ### Regel för dependency gate
-Leveransen stoppas om något beroende, direkt eller transitivt, har en
-känd sårbarhet med allvarlighetsgrad High eller Critical. Low och
-Moderate loggas men stoppar inte leveransen. Gränsen är vald så att
-allvarliga risker alltid blockeras, medan mindre fynd inte stoppar
-arbetet utan bedöms manuellt.
+Leveransen stoppas om något beroende, direkt eller transitivt, har en känd sårbarhet
+med allvarlighetsgrad High eller Critical. Low och Moderate loggas men stoppar inte
+leveransen. Gränsen är vald så att allvarliga risker alltid blockeras, medan mindre fynd
+inte stoppar arbetet utan bedöms manuellt.
+
+### Verifiering av dependency gate
+Regeln verifierades i en testgren där paketet `Newtonsoft.Json 12.0.1`, som har en känd
+sårbarhet med nivå High, lades till med flit (PR #16, stängd utan merge). Jobbet
+Dependency gate stoppade leveransen medan övriga kontroller gick igenom.
+
+![PR med endast Dependency gate rött](bilder/dependency-gate-pr.png)
+![Logg: sårbart paket och stopp enligt regeln](bilder/dependency-gate-logg.png)
 
 ### Secrets och konfiguration
-Anslutninsuppgifter lagras i GitHub Secrets och i molntjänstens miljövariabler. Inga secrets finns i repositoryt.
+- **CI-databasen** är en container som skapas och raderas vid varje körning. Lösenordet
+  i workflow-filen skyddar därför ingen data och är ingen hemlighet.
+- **Riktiga anslutningsuppgifter** (kursens server, molntjänsten) finns aldrig i
+  repositoryt. De sätts med user-secrets och miljövariabler lokalt, och med GitHub
+  Secrets och molntjänstens miljövariabler vid driftsättning.
 
+### Planerat
+- **Driftsättning:** ett fjärde jobb som körs endast från `main` och endast när övriga
+  jobb är godkända (`needs`).
+- **Smoke test:** anrop till det driftsatta API:et efter leverans.
+- **Skyddade grenar:** "Bygg och testa" och "Dependency gate" ska krävas som godkända
+  innan merge till `dev` och `main`.
 
 ## 6. Resultat och avvikelser
 ### Manuella testomgångar
@@ -126,28 +173,53 @@ Detaljerade testfall och resultat finns i `testmanus.md`.
 | Omgång | Datum | Version | Testfall | Godkända | Avvikelser |
 |---|---|---|---|---|---|
 | 1 | 2026-12-01 | `025347e` | 30 | 24 | 6 |
+| 2 | 2026-12-16 | `9cd1bb9` | 9 | 7 | 2 |
 
 ### Automatiserade tester
-Ännu inte implementerade. Resultat från CI redovisas här när
+Körs med `dotnet test SimpleAuctions.slnx`. Resultat från CI redovisas här när
 pipelinen är på plats.
 
-| Nivå | Antal | Godkända | Senaste körning |
+| Nivå | Testklasser | Antal | Godkända | Senaste körning |
+|---|---|---|---|---|
+| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 71 | 71 | 2026-12-17, lokalt och CI |
+| Integration | `TestDatabaseTests`, `AuctionTests` | 6 | 6 | 2026-12-17, lokalt och CI |
+| API | `AuthApiTests`, `AuctionApiTests` | 15 | 15 | 2026-12-17, lokalt och CI |
+
+### Analys av misslyckade tester och fel i miljön
+| Datum | Symptom | Felet låg i | Orsak och åtgärd |
 |---|---|---|---|
-| Enhet | – | – | – |
-| Integration | – | – | – |
-| API | – | – | – |
+| 2026-12-01 | Alla anrop mot databasen gav 500 (`Access denied`) | Miljö | Databasanvändaren saknade rätt host eller lösenord. Användaren skapades om. |
+| 2026-12-15 | `dev` saknade plötsligt alla tester | Versionshantering | PR #5 slogs ihop till `main`, och revert-PR:en (#6) till `dev`. Rättat genom att ångra revert-commiten (PR #8). Visar behovet av CI och skyddade grenar. |
+| 2026-12-15 | `AuctionTests` kunde inte skapa auktioner mot `user10_tests` | Testdata / schema | Databasen hade kolumnen `description NOT NULL`, som saknas i repots schema och kod. Testdatabasen återskapas nu från repots `schema.sql`. Avvikelsen kvarstår i `user10`. |
+| 2026-12-15 | Bygget misslyckades med `MSB3030` och allt längre sökvägar | Miljö (byggkonfiguration) | API-projektet kopierade testprojektets filer. Testmappen utesluts nu helt med `DefaultItemExcludes`. |
+
+### Avsiktlig feländring
+För att kontrollera att testerna faktiskt upptäcker fel ändrades villkoret i
+`BidRules.Validate` från `amount <= 0` till `amount < 0` i en testgren (PR #17, stängd
+utan merge). Ändringen återinför AV-02 (bud på 0 godtas).
+
+Resultat: jobbet Bygg och testa blev rött med exakt ett misslyckat test,
+`Validate_InvalidAmount_ReturnsError(amount: 0)`. Fallen med -1 och -100 gick igenom.
+Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller var gröna.
+
+![PR med Bygg och testa rött](bilder/felandring-pr.png)
+![Testrapport med det misslyckade testet](bilder/felandring-logg.png)
 
 ### Avvikelser
 | ID | Beskrivning | Felet låg i | Krav | Regressionstest | Status |
 |---|---|---|---|---|---|
-| AV-01 | Negativa bud godtas | Kod | Budgivning: minst startpris | – | Öppen |
-| AV-02 | Bud på 0 godtas | Kod | Budgivning: minst startpris | – | Öppen |
-| AV-03 | Lägre bud än nuvarande godtas | Kod | Budgivning: minst 1 kr högre | – | Öppen |
+| AV-01 | Negativa bud godtas | Kod | Budgivning: minst startpris | `BidTests.Validate_InvalidAmount_ReturnsError` (-1, -100) | Rättad |
+| AV-02 | Bud på 0 godtas | Kod | Budgivning: minst startpris | `BidTests.Validate_InvalidAmount_ReturnsError` (0), verifierad med avsiktlig feländring (PR #17) | Rättad |
+| AV-03 | Lägre bud än nuvarande godtas | Kod | Budgivning: minst 1 kr högre | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidTests.NextBid_JustBelow_ReturnsError` | Rättad |
 | AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | – | Öppen |
 | AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
-| AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | – | Öppen |
+| AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
+| AV-07 | Budreglerna finns både i BidRules och BidRepository och skiljer sig åt | Kod | Budgivning: minst 1 kr högre. Sluttid | `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` (sluttid genom `BidRepository`) | Öppen |
+| AV-08 | Auktioner kunde inte skapas i utvecklingsdatabasen | Schema och kod | Skapa auktion: beskrivning, startpris och sluttid | `AuctionRulesTests`, `AuctionTests.Create_PersistsAuctionAndReturnsItsId`. Manuellt mot `user10` 2026-12-16: giltig auktion 201, utan beskrivning 400, startpris 0 400 | Rättad |
 
-## 7. Kvarvarande risker och begränsningar
+Regressionstesterna för AV-03 och AV-06 testar `BidRules`, men `BidRepository` kontrollerar
+höjning och sluttid med egen kod (AV-07). Sedan API-testerna infördes testas sluttidskontrollen (AV-06) även genom hela kedjan, från HTTP till `BidRepository`.
+
 
 ## 7. Kvarvarande risker och begränsningar
 

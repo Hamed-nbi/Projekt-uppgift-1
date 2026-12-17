@@ -13,47 +13,115 @@ public class BidRepository(IConfiguration configuration)
     {
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
+
         await using var command = new MySqlCommand("""
-            SELECT id, amount, time, buyer_id, auction_id FROM bids
-            WHERE auction_id = @auction ORDER BY amount DESC, id;
+            SELECT id, amount, time, buyer_id, auction_id
+            FROM bids
+            WHERE auction_id = @auction
+            ORDER BY amount DESC, id;
             """, connection);
+
         command.Parameters.AddWithValue("@auction", auctionId);
+
         await using var reader = await command.ExecuteReaderAsync();
+
         List<Bid> bids = [];
+
         while (await reader.ReadAsync())
-            bids.Add(new Bid(reader.GetInt32("id"), reader.GetDecimal("amount"),
-                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime("time"), DateTimeKind.Utc)),
-                reader.GetInt32("buyer_id"), reader.GetInt32("auction_id")));
+        {
+            bids.Add(new Bid(
+                reader.GetInt32("id"),
+                reader.GetDecimal("amount"),
+                new DateTimeOffset(DateTime.SpecifyKind(
+                    reader.GetDateTime("time"), DateTimeKind.Utc)),
+                reader.GetInt32("buyer_id"),
+                reader.GetInt32("auction_id")));
+        }
+
         return bids;
     }
 
-    public async Task<(Bid? Bid, string? Error, bool Found)> Create(int auctionId, decimal amount, int buyerId)
+    public async Task<(Bid? Bid, string? Error, bool Found)> Create(
+        int auctionId, decimal amount, int buyerId)
     {
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
-        await using (var command = new MySqlCommand(
-            "SELECT id FROM auctions WHERE id = @id;", connection))
+
+        DateTimeOffset endTime;
+
+        await using (var command = new MySqlCommand("""
+            SELECT end_time
+            FROM auctions
+            WHERE id = @id;
+            """, connection))
         {
             command.Parameters.AddWithValue("@id", auctionId);
-            if (await command.ExecuteScalarAsync() is null)
+
+            await using var reader = await command.ExecuteReaderAsync();
+
+            if (!await reader.ReadAsync())
                 return (null, "Auction not found.", false);
+
+            endTime = new DateTimeOffset(DateTime.SpecifyKind(
+                reader.GetDateTime("end_time"), DateTimeKind.Utc));
         }
 
         string? error = BidRules.Validate(amount);
+
         if (error is not null)
             return (null, error, true);
 
+        if (DateTimeOffset.UtcNow >= endTime)
+            return (null, "Auction has ended.", true);
+
+        decimal? highestBid = null;
+
+        await using (var command = new MySqlCommand("""
+            SELECT MAX(amount)
+            FROM bids
+            WHERE auction_id = @auction;
+            """, connection))
+        {
+            command.Parameters.AddWithValue("@auction", auctionId);
+
+            var result = await command.ExecuteScalarAsync();
+
+            if (result is not null && result != DBNull.Value)
+                highestBid = Convert.ToDecimal(result);
+        }
+
+        if (highestBid is null)
+        {
+            if (amount < 1m)
+                return (null, "Bid amount must be at least 1.", true);
+        }
+        else
+        {
+            if (amount < highestBid.Value + 1m)
+                return (null, "Bid must be at least 1 kr higher than the current bid.", true);
+        }
+
         var now = DateTimeOffset.UtcNow;
+
         await using var insert = new MySqlCommand("""
             INSERT INTO bids (amount, time, buyer_id, auction_id)
             VALUES (@amount, @time, @buyer, @auction);
             """, connection);
+
         insert.Parameters.AddWithValue("@amount", amount);
         insert.Parameters.AddWithValue("@time", now.UtcDateTime);
         insert.Parameters.AddWithValue("@buyer", buyerId);
         insert.Parameters.AddWithValue("@auction", auctionId);
+
         await insert.ExecuteNonQueryAsync();
-        var bid = new Bid(checked((int)insert.LastInsertedId), amount, now, buyerId, auctionId);
+
+        var bid = new Bid(
+            checked((int)insert.LastInsertedId),
+            amount,
+            now,
+            buyerId,
+            auctionId);
+
         return (bid, null, true);
     }
 }

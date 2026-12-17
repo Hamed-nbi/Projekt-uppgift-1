@@ -24,8 +24,13 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseSession();
 app.MapGet("/", () => Results.Ok(new { message = "Simple Auctions API" }));
+app.MapGet("/version", () => Results.Ok(new
+{
+    commit = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") ?? "local"
+}));
 app.MapUserEndpoints();
 app.MapAuthEndpoints();
 app.MapAuctionEndpoints();
 app.MapBidEndpoints();
 app.Run();
+public partial class Program { }

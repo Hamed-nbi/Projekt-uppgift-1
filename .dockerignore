@@ -1,0 +1,8 @@
+bin/
+obj/
+SimpleAuctions.Tests/
+postman/
+.postman/
+docs/
+.git/
+.github/

@@ -1,30 +1,54 @@
 # Simple Auctions
 
-En liten startpunkt för kursprojektet i **Test, integration, leverans**. C#/.NET 10 Minimal API, MySQL och explicita SQL-frågor med MySqlConnector. Strukturen följer [MovieAPI](https://github.com/no92one/MovieAPI) och kursguiderna om REST och sessionsinloggning.
+REST-API för en engelsk auktion, byggt i C#/.NET 10 med Minimal API, MySQL och MySqlConnector.
+Projektet är vidareutvecklat och kvalitetssäkrat inom kursen **Test, integration, leverans**.
+
+Driftsatt API: *läggs till när driftsättningen är klar*
 
 ## Kom igång
 
-Du behöver .NET 10 SDK och MySQL 8.0.16 eller senare (exempelvis MySQL 8.4).
+Du behöver .NET 10 SDK. Projektet använder kursens MySQL-server (MySQL 8) med två databaser:
 
-1. Klona repositoryt och gå till projektmappen.
-2. Kör `Database/script.sql` i din SQL-klient. Skriptet skapar databas och tabeller utan att radera befintlig data.
-3. Skapa ett separat databaskonto. Kör med ett administratörskonto och välj ett eget lösenord:
+| Databas | Används till |
+| --- | --- |
+| `user10` | Utveckling och manuell testning (Postman) |
+| `user10_tests` | Automatiserade integrationstester |
 
-```sql
-CREATE USER 'auctionuser'@'%' IDENTIFIED BY 'byt-till-eget-losenord';
-GRANT SELECT, INSERT, UPDATE, DELETE ON simple_auctions.* TO 'auctionuser'@'%';
-```
+Lösenord checkas aldrig in. De sätts lokalt med user-secrets och miljövariabler enligt nedan.
 
-Anpassa host om MySQL körs i exempelvis Docker.
+### Starta API:et
 
-4. Konfigurera lokal anslutning från projektmappen:
+1. Skapa tabellerna i `user10` med `Database/schema.sql` om de saknas (till exempel i DBeaver).
+2. Sätt anslutningen från projektmappen och starta:
 
 ```bash
-dotnet user-secrets set "ConnectionStrings:AuctionDatabase" "Server=localhost;Port=3306;Database=simple_auctions;User ID=auctionuser;Password=byt-till-eget-losenord;"
+dotnet user-secrets set "ConnectionStrings:AuctionDatabase" "Server=77.42.0.155;Port=3366;Database=user10;User ID=user10;Password=DITT_LOSENORD;"
 dotnet run
 ```
 
-API:et kör på `http://localhost:5000` med den medföljande utvecklingsprofilen. Konfiguration kan också ges med miljövariabeln `ConnectionStrings__AuctionDatabase`. Inga riktiga anslutningsuppgifter ska checkas in.
+API:et kör på `http://localhost:5000`. Konfigurationen kan också ges med miljövariabeln `ConnectionStrings__AuctionDatabase`.
+
+### Kör testerna
+
+Enhetstesterna kräver ingen databas. Integrationstesterna läser testdatabasen från en miljövariabel.
+Lägg raden i `~/.bashrc` (Git Bash) så finns den i varje ny terminal:
+
+```bash
+export ConnectionStrings__AuctionDatabase="Server=77.42.0.155;Port=3366;Database=user10_tests;User ID=user10;Password=DITT_LOSENORD;"
+```
+
+Kör sedan alla tester från projektmappen:
+
+```bash
+dotnet test SimpleAuctions.slnx
+```
+
+Före integrationstesterna tar `TestDatabase.ResetAsync()` bort tabellerna i testdatabasen, skapar dem
+från `Database/schema.sql` och laddar känd testdata från `Database/seed-test.sql`. Varje körning startar
+därmed från samma läge.
+
+Som skydd vägrar testerna att köra om databasnamnet inte slutar på `_tests`, så att utvecklingsdatabasen
+aldrig töms av misstag. Saknas miljövariabeln misslyckas integrationstesterna med ett tydligt felmeddelande.
 
 ## Struktur
 
@@ -36,25 +60,33 @@ API:et kör på `http://localhost:5000` med den medföljande utvecklingsprofilen
 | `Endpoints/` | HTTP, session, grundvalidering och svar |
 | `Repositories/` | Parameteriserad SQL och mappning från MySQL |
 | `Rules/BidRules.cs` | Budregler som kan testas utan databas |
-| `Database/script.sql` | Databas och tre tabeller |
+| `Rules/UserRules.cs` | Validering av e-post och lösenord vid registrering |
+| `Database/schema.sql` | Tabellerna, körs mot utvecklings- och testdatabasen |
+| `Database/seed-test.sql` | Känd testdata för integrationstesterna |
+| `SimpleAuctions.Tests/` | xUnit-tester: enhetstester och integrationstester (`Integration/`) |
+| `SimpleAuctions.slnx` | Solution med API och tester |
+| `docs/` | Testplan och testmanus |
 
-En budläggning går från endpoint till BidRepository, som kontrollerar att auktionen finns, anropar `BidRules.Validate(amount)` och sparar budet. Budreglerna är avsiktligt ofullständiga: studenterna ska undersöka och vidareutveckla dem.
+En budläggning går från endpoint till BidRepository, som kontrollerar att auktionen finns, anropar `BidRules.Validate(amount)` och sparar budet.
 
 ## Databas och regler
 
 | Tabell | Kolumner |
 | --- | --- |
-| users | id, email (unik), password_hash |
-| auctions | id, name, end_time, seller_id |
+| users | id, email (unik), password_hash, is_admin |
+| auctions | id, name, description, start_price, end_time, seller_id |
 | bids | id, amount, time, buyer_id, auction_id |
 
-- Auktioner startar direkt och måste ha namn och en framtida sluttid.
-- Budregel att beloppet får ha högst två decimaler.
+- Auktionsreglerna (engelsk auktion) beskrivs i `Rules/AuctionRules.md`.
 - Inloggning krävs för att skapa auktioner och bud.
+- En auktion måste ha namn (1–200 tecken), beskrivning (1–1000 tecken), startpris (större än 0, högst två decimaler) och en framtida sluttid. Valideringen finns i `Rules/AuctionRules.cs`.
+- Ett bud måste vara större än 0, ha högst två decimaler och vara minst 1 kr högre än nuvarande högsta bud.
+- Bud godtas inte vid eller efter sluttiden.
 - Alla tider lagras i UTC. Skicka `endTime` som ISO 8601 med `Z` eller explicit offset.
 - Säljare och köpare tas från sessionen. Budets tid sätts av servern.
 - Auktionens status härleds från tiden.
-- Det finns inga startpriser, reservationspriser, dolda bud, adminroller, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
+- Startpris lagras, men första budet kontrolleras ännu inte mot startpriset. Kolumnen `is_admin` finns, men admin-funktionen är inte implementerad.
+- Det finns inga reservationspriser, dolda bud, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
 
 `GET /api/auctions/{id}` visar även `ended`, `currentPrice`, `winnerId` och `bids`. Pris är `null` före första budet och vinnare är `null` före avslut eller om bud saknas. Dessa värden lagras inte separat.
 
@@ -82,11 +114,11 @@ Exempel på request bodies:
 Samma format används för registrering och inloggning.
 
 ```json
-{ "name": "En gammal synt", "endTime": "2030-01-01T12:00:00Z" }
+{ "name": "En gammal synt", "description": "Fungerar fint", "startPrice": 500, "endTime": "2030-01-01T12:00:00Z" }
 ```
 
 ## Avgränsning
 
 Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashats med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
 
-Vidareutveckla startpunkten med testning, dokumentation och små funktionella steg enligt projektuppgiften.
+
