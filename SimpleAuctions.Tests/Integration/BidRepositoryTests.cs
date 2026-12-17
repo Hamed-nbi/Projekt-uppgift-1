@@ -5,22 +5,14 @@ using Xunit;
 
 namespace SimpleAuctions.Tests.Integration;
 
+[Collection("Database")]
 public class BidRepositoryTests
 {
     private readonly BidRepository repository;
 
     public BidRepositoryTests()
     {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:AuctionDatabase"] =
-                    Environment.GetEnvironmentVariable("ConnectionStrings__AuctionDatabase")
-                    ?? throw new Exception("Missing database connection.")
-            })
-            .Build();
-
-        repository = new BidRepository(config);
+        repository = new BidRepository(TestDatabase.Configuration);
     }
 
     [Fact]
