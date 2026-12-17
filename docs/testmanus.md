@@ -271,3 +271,24 @@ L-01/L-02 testades mot user10 och L-03–L-05 mot user10_tests
 | Bud efter sluttid | 400 | 400 | ✅ |
 | `GET /api/auctions/my-bids`, utloggad | 401 | 401 | ✅ |
 | `GET /api/auctions/my-bids`, inloggad utan bud | 200 `[]` | 200 `[]` | ✅ |
+
+## 10. Testomgång 4: driftsatt API
+
+Datum: 2026-12-17. Version: `73f075c`. API: https://simple-auctions-jzv0.onrender.com (`user10_prod`).
+Användare: `demo-seller@example.test`, `demo-buyer@example.test`.
+
+| ID | Testfall | Testdata | Förväntat | Faktiskt | Status |
+|---|---|---|---|---|---|
+| D-01 | För kort lösenord | `abc1234` | 400 | 400 | ✅ |
+| D-02 | Registrera säljare och köpare | lösenord 11 tecken | 201 | 201 | ✅ |
+| D-03 | Mina bud, utloggad | – | 401 | 401 | ✅ |
+| D-04 | Skapa auktion | startpris 100 | 201 | 201 | ✅ |
+| D-05 | Säljaren budar på egen auktion (AV-04) | 150 | 400 | 400 | ✅ |
+| D-06 | Bud under startpris | 99 | 400 | 400 | ✅ |
+| D-07 | Bud på startpris | 100 | 201 | 201 | ✅ |
+| D-08 | Höjning under 1 kr (AV-07) | 100.99 | 400 | 400 | ✅ |
+| D-09 | För stort belopp (AV-05) | 10000000000 | 400 | 400 | ✅ |
+| D-10 | Mina bud, inloggad köpare | – | 200, auktionen med | 200, auktionen med | ✅ |
+| D-11 | Lista pågående | `?status=active` | 200, `status: "active"` | 200, som förväntat | ✅ |
+
+Alla rättningar som verifierats lokalt och i CI fungerar även i den driftsatta miljön.
