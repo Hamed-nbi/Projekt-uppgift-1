@@ -71,8 +71,8 @@ Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som 
 |---|---|---|---|
 | Lokal utveckling | `dotnet run`, manuell testning i Postman | `user10` på kursens MySQL-server | I bruk |
 | Lokal testkörning | `dotnet test SimpleAuctions.slnx` | `user10_tests` på kursens MySQL-server | I bruk |
-| CI | Automatiska tester vid push och pull request | MySQL-container i GitHub Actions | Planerad |
-| Driftsatt | Kontroll efter leverans | Molndatabas | Planerad |
+| CI | Automatiska tester vid push och pull request | MySQL-container i GitHub Actions | I bruk |
+| Driftsatt | Kontroll efter leverans (smoke test och Postman) | `user10_prod` på kursens server, API på Render | I bruk |
 
 Automatiserade tester körs aldrig mot utvecklingsdatabasen.
 
@@ -113,7 +113,7 @@ seed-datan inte innehåller giltiga lösenordshashar.
 Anslutningsuppgifter hanteras utanför källkoden:
 - API:et lokalt: user-secrets (`ConnectionStrings:AuctionDatabase`).
 - Testerna lokalt: miljövariabeln `ConnectionStrings__AuctionDatabase`.
-- CI: GitHub Secrets (planerat). Driftsatt API: molntjänstens miljövariabler (planerat).
+- CI: GitHub Secrets. Driftsatt API: miljövariabler i Render.
 
 Instruktioner finns i README.
 
@@ -128,6 +128,7 @@ Resultatet syns längst ner i varje pull request och under fliken Actions.
 | Bygg och testa | `dotnet build` och `dotnet test SimpleAuctions.slnx` mot en MySQL-container (`ci_tests`) | Fångar kompileringsfel och verifierar regler, validering och databasåtkomst | Ja, vid fel |
 | Dependency gate | `dotnet list package --vulnerable --include-transitive` | Stoppar leverans av sårbara beroenden | Ja, vid High eller Critical |
 | Statisk kodanalys | CodeQL för C# | Hittar fel och säkerhetsproblem utan att köra koden | Nej, fynd rapporteras under Security |
+| Driftsätt till Render | Deploy hook, väntan på ny version via `/version`, smoke test mot `/` och `/api/auctions` | Levererar och verifierar godkänd version. Körs endast vid push till `main` efter Bygg och testa och Dependency gate | Ja, vid misslyckat smoke test |
 
 Enhetstester och integrationstester körs i samma steg. Integrationstesterna använder
 samma `TestDatabase` som lokalt: tabellerna skapas från `Database/schema.sql` och fylls
@@ -159,12 +160,25 @@ Dependency gate stoppade leveransen medan övriga kontroller gick igenom.
   repositoryt. De sätts med user-secrets och miljövariabler lokalt, och med GitHub
   Secrets och molntjänstens miljövariabler vid driftsättning.
 
-### Planerat
-- **Driftsättning:** ett fjärde jobb som körs endast från `main` och endast när övriga
-  jobb är godkända (`needs`).
-- **Smoke test:** anrop till det driftsatta API:et efter leverans.
-- **Skyddade grenar:** "Bygg och testa" och "Dependency gate" ska krävas som godkända
-  innan merge till `dev` och `main`.
+### Driftsättning
+API:et driftsätts på Render (gratisnivå, Frankfurt) som Docker-container och använder
+databasen `user10_prod` på kursens server. Connection string finns som miljövariabel i
+Render, och deploy hook som GitHub Secret. Render valdes eftersom det inte kräver
+kreditkort. Gratisnivån somnar efter 15 minuter utan trafik, vilket hanteras med upp till
+10 minuters väntan och lång timeout i pipelinen.
+
+Första automatiska driftsättningen (körning #20) visar att Render körde den gamla versionen
+tills pipelinen startade publiceringen, och att smoke testet godkändes mot den nya.
+
+![Pipeline med driftsättning efter godkända kontroller](bilder/driftsattning-actions.png)
+![Väntan på ny version och smoke test](bilder/driftsattning-logg.png)
+![/version visar samma commit som körningen](bilder/driftsattning-version.png)
+
+### Skyddade grenar
+`dev` och `main` kräver pull request och att "Bygg och testa" och "Dependency gate" är
+godkända innan merge. Det infördes efter att `dev` av misstag förlorade alla tester
+(se Analys av misslyckade tester i avsnitt 6).
+
 
 ## 6. Resultat och avvikelser
 ### Manuella testomgångar
@@ -244,9 +258,15 @@ eftersom korta lösenord godtas.
 inbyggda rate limiter, samt krav på minsta lösenordslängd vid
 registrering. Båda kan verifieras med API-tester.
 
+**Risk:** Det driftsatta API:et använder databaskontot `user10`, som har full behörighet även
+på utvecklings- och testdatabasen. Ett läckt lösenord från Render ger åtkomst till all data.
+**Åtgärd:** Ett eget databaskonto för `user10_prod` med endast `SELECT, INSERT, UPDATE, DELETE`.
+Kräver att kursens administratör skapar kontot.
+
+
 ### Miljöskillnader
 Automatiserade tester körs mot MySQL i Docker, medan API:et driftsätts
-i [molntjänst]. Skillnader i konfiguration och databasversion kan ge
+på Render. Skillnader i konfiguration och databasversion kan ge
 fel som inte syns i CI. Smoke test efter driftsättning minskar men tar
 inte bort risken.
 
