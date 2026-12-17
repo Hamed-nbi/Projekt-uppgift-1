@@ -3,5 +3,5 @@ url: http://localhost:5000/api/users
 method: POST
 body:
   type: json
-  content: '{"email":"buyer@example.test","password":"DemoPassword123!"}'
+  content: '{"email":"philip@example.test","password":"DemoPassword123!"}'
 order: 11000

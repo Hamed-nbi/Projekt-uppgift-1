@@ -1,3 +1,4 @@
+using SimpleAuctions.Rules;
 using SimpleAuctions.DTOs;
 using SimpleAuctions.Repositories;
 
@@ -18,7 +19,8 @@ public static class AuctionEndpoints
             var highest = history.FirstOrDefault();
             return Results.Ok(new
             {
-                auction.Id, auction.Name, auction.EndTime, auction.SellerId,
+                auction.Id, auction.Name, auction.Description, auction.StartPrice,
+                auction.EndTime, auction.SellerId,
                 ended, currentPrice = highest?.Amount,
                 winnerId = ended ? highest?.BuyerId : null,
                 bids = history
@@ -28,10 +30,11 @@ public static class AuctionEndpoints
         {
             int? sellerId = context.Session.GetInt32("UserId");
             if (sellerId is null) return Results.Unauthorized();
-            if (string.IsNullOrWhiteSpace(data.Name) || data.Name.Trim().Length > 200
-                || data.EndTime <= DateTimeOffset.UtcNow || data.EndTime.Year < 1000)
-                return Results.BadRequest(new { message = "Name (1–200 characters) and a future endTime are required." });
-            var auction = await repository.Create(data.Name.Trim(), data.EndTime, sellerId.Value);
+            string? error = AuctionRules.Validate(
+            data.Name, data.Description, data.StartPrice, data.EndTime, DateTimeOffset.UtcNow);
+            if (error is not null) return Results.BadRequest(new { message = error });
+            var auction = await repository.Create(
+                data.Name.Trim(), data.Description.Trim(), data.StartPrice, data.EndTime, sellerId.Value);
             return Results.Created($"/api/auctions/{auction.Id}", auction);
         });
     }
