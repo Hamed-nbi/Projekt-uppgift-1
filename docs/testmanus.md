@@ -42,30 +42,30 @@ Auktion 1: skapad av säljaren, `endTime` = `2030-01-01T12:00:00Z`.
 
 | ID | Testfall | Förutsättning | Steg och testdata | Förväntat | Faktiskt | Status | Automatisera |
 |---|---|---|---|---|---|---|---|
-| G-01 | Skapa användare | E-posten finns inte | `POST /api/users` `{"email":"seller@example.test","password":"DemoPassword123!"}` | 201, svar med `id` och `email`, ingen hash | 201, `id` och `email`, ingen hash | ✅ | API |
-| G-02 | Logga in | G-01 klar | `POST /api/auth/login` med säljarens uppgifter | 200, sessionscookie sätts | 200, cookie sattes | ✅ | API |
-| G-03 | Kolla inloggning | Inloggad | `GET /api/auth/login` | 200, `authenticated: true` | 200, `authenticated: true` | ✅ | API |
-| G-04 | Skapa auktion | Inloggad som säljare | `POST /api/auctions` `{"name":"Gammal synt","endTime":"2030-01-01T12:00:00Z"}` | 201, `Location`-header, svar med `id` | 201, auktion med `id` | ✅ | API |
-| G-05 | Lista auktioner | Minst en auktion finns | `GET /api/auctions` | 200, lista som innehåller auktionen | 200, auktionen finns i listan | ✅ | API |
-| G-06 | Visa auktion | Auktion 1 finns | `GET /api/auctions/1` | 200, `ended: false`, `currentPrice: null` om inga bud | 200, `ended: false` | ✅ | API |
-| G-07 | Lägg bud | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":100}` | 201, budet returneras | 201, budet returnerades | ✅ | API |
+| G-01 | Skapa användare | E-posten finns inte | `POST /api/users` `{"email":"seller@example.test","password":"DemoPassword123!"}` | 201, svar med `id` och `email`, ingen hash | 201, `id` och `email`, ingen hash | ✅ | API: AuthApiTests.Register_ValidUser_Returns201WithoutPasswordHash |
+| G-02 | Logga in | G-01 klar | `POST /api/auth/login` med säljarens uppgifter | 200, sessionscookie sätts | 200, cookie sattes | ✅ | API: AuthApiTests.Login_ThenLogout_CheckLoginGoesFrom200To401 |
+| G-03 | Kolla inloggning | Inloggad | `GET /api/auth/login` | 200, `authenticated: true` | 200, `authenticated: true` | ✅ | API: AuthApiTests.Login_ThenLogout_CheckLoginGoesFrom200To401 |
+| G-04 | Skapa auktion | Inloggad som säljare | `POST /api/auctions` `{"name":"Gammal synt","description":"Fungerar fint","startPrice":500,"endTime":"2030-01-01T12:00:00Z"}` | 201, `Location`-header, svar med `id` | 201, auktion med `id` | ✅ | API: AuctionApiTests.CreateAuction_LoggedIn_Returns201AndCanBeFetched |
+| G-05 | Lista auktioner | Minst en auktion finns | `GET /api/auctions` | 200, lista som innehåller auktionen | 200, auktionen finns i listan | ✅ | API: AuctionApiTests.ListAuctions_NotLoggedIn_Returns200 |
+| G-06 | Visa auktion | Auktion 1 finns | `GET /api/auctions/1` | 200, `ended: false`, `currentPrice: null` om inga bud | 200, `ended: false` | ✅ | API: AuctionApiTests.PlaceBid_LoggedIn_Returns201AndUpdatesCurrentPrice |
+| G-07 | Lägg bud | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":100}` | 201, budet returneras | 201, budet returnerades | ✅ | API: AuctionApiTests.PlaceBid_LoggedIn_Returns201AndUpdatesCurrentPrice |
 | G-08 | Visa bud | G-07 klar | `GET /api/auctions/1/bids` | 200, budet finns, högst först | 200, budet listas | ✅ | Integration |
-| G-09 | Visa egen användare | Inloggad | `GET /api/users/{eget id}` | 200, `id` och `email` | 200, `id` och `email` | ✅ | API |
-| G-10 | Logga ut | Inloggad | `DELETE /api/auth/login` | 204, efteråt ger G-03 401 | 204, G-03 gav sedan 401 | ✅ | API |
+| G-09 | Visa egen användare | Inloggad | `GET /api/users/{eget id}` | 200, `id` och `email` | 200, `id` och `email` | ✅ | API: AuthApiTests.GetOwnUser_LoggedIn_Returns200 |
+| G-10 | Logga ut | Inloggad | `DELETE /api/auth/login` | 204, efteråt ger G-03 401 | 204, G-03 gav sedan 401 | ✅ | API: AuthApiTests.Login_ThenLogout_CheckLoginGoesFrom200To401 |
 
 ## 2. Felfall och åtkomst
 
 | ID | Testfall | Förutsättning | Steg och testdata | Förväntat | Faktiskt | Status | Automatisera |
 |---|---|---|---|---|---|---|---|
-| F-01 | Skapa auktion ej inloggad | Utloggad | `POST /api/auctions` `{"name":"Test","endTime":"2030-01-01T12:00:00Z"}` | 401 | 401 | ✅ | API |
-| F-02 | Lägg bud ej inloggad | Utloggad | `POST /api/auctions/1/bids` `{"amount":100}` | 401 | 401 | ✅ | API |
-| F-03 | Fel lösenord | Användaren finns | `POST /api/auth/login` `{"email":"seller@example.test","password":"FelLosenord"}` | 401 | 401 | ✅ | API |
-| F-04 | Dubblett användare | G-01 klar | `POST /api/users` med samma e-post | 409 | 409 | ✅ | Integration |
-| F-05 | Kolla inloggning ej inloggad | Utloggad | `GET /api/auth/login` | 401 | 401 | ✅ | API |
-| F-06 | Sluttid bakåt i tiden | Inloggad | `POST /api/auctions` `{"name":"Test","endTime":"2020-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet |
-| F-07 | Bud med tre decimaler | Inloggad | `POST /api/auctions/1/bids` `{"amount":10.555}` | 400 | 400 | ✅ | Enhet |
-| F-08 | Bud på okänd auktion | Inloggad | `POST /api/auctions/99999/bids` `{"amount":100}` | 404 | 404 | ✅ | API |
-| F-09 | Visa annan användare | Inloggad som användare 1 | `GET /api/users/2` | 403 | 403 | ✅ | API |
+| F-01 | Skapa auktion ej inloggad | Utloggad | `POST /api/auctions` `{"name":"Test","endTime":"2030-01-01T12:00:00Z"}` | 401 | 401 | ✅ | API: AuctionApiTests.CreateAuction_NotLoggedIn_Returns401 |
+| F-02 | Lägg bud ej inloggad | Utloggad | `POST /api/auctions/1/bids` `{"amount":100}` | 401 | 401 | ✅ | API: AuctionApiTests.PlaceBid_NotLoggedIn_Returns401 |
+| F-03 | Fel lösenord | Användaren finns | `POST /api/auth/login` `{"email":"seller@example.test","password":"FelLosenord"}` | 401 | 401 | ✅ | API: AuthApiTests.Login_WrongPassword_Returns401 |
+| F-04 | Dubblett användare | G-01 klar | `POST /api/users` med samma e-post | 409 | 409 | ✅ | API: AuthApiTests.Register_DuplicateEmail_Returns409 |
+| F-05 | Kolla inloggning ej inloggad | Utloggad | `GET /api/auth/login` | 401 | 401 | ✅ | API: AuthApiTests.CheckLogin_NotLoggedIn_Returns401 |
+| F-06 | Sluttid bakåt i tiden | Inloggad | `POST /api/auctions` `POST /api/auctions` `{"name":"Test","description":"Test","startPrice":100,"endTime":"2020-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet: AuctionRulesTests.Validate_EndTimeExactlyNow_ReturnsError |
+| F-07 | Bud med tre decimaler | Inloggad | `POST /api/auctions/1/bids` `{"amount":10.555}` | 400 | 400 | ✅ | Enhet: BidTests.Validate_TooManyDecimals_ReturnsError |
+| F-08 | Bud på okänd auktion | Inloggad | `POST /api/auctions/99999/bids` `{"amount":100}` | 404 | 404 | ✅ | API: AuctionApiTests.PlaceBid_UnknownAuction_Returns404 |
+| F-09 | Visa annan användare | Inloggad som användare 1 | `GET /api/users/2` | 403 | 403 | ✅ | API: AuthApiTests.GetOtherUser_LoggedIn_Returns403 |
 
 ## 3. Gränsvärden
 
@@ -88,7 +88,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | X-03 | Lägre bud än nuvarande | Bud på 100 finns | `POST /api/auctions/1/bids` `{"amount":50}` | 400 | 201, budet sparades | ❌ | Enhet |
 | X-04 | Säljaren budar på egen auktion | Inloggad som säljaren av auktionen | `POST /api/auctions/{id}/bids` `{"amount":500}` | 400 eller 403 | 201, budet sparades | ❌ | Enhet |
 | X-05 | För stort bud | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":99999999999}` | 400 | 500 Internal Server Error | ❌ | Enhet + Integration |
-| X-06 | Bud efter sluttid | Auktion med `endTime` om 30 s, vänta tills den passerat, inloggad som köpare | `POST /api/auctions/{id}/bids` `{"amount":100}` och sedan `GET /api/auctions/{id}` | 400, budet räknas inte som vinnare | 201, sent bud räknas som vinnare (`ended: true`) | ❌ | Enhet (med `TimeProvider`) |
+| X-06 | Bud efter sluttid | Auktion med `endTime` om 30 s, vänta tills den passerat, inloggad som köpare | `POST /api/auctions/{id}/bids` `{"amount":100}` och sedan `GET /api/auctions/{id}` | 400, budet räknas inte som vinnare | 201, sent bud räknas som vinnare (`ended: true`) | ❌ | Enhet: BidTests.CheckTime_AtEndTime_ReturnsError. API: AuctionApiTests.PlaceBid_AfterEndTime_Returns400 |
 
 ## 5. Avvikelser
 
@@ -193,7 +193,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Felet ligger i | Kod (dubblerad logik, avvikelse mellan regler och kod) |
 | Krav som berörs | Budgivning: minst 1 kr högre. Sluttid |
 | Åtgärd | `BidRepository` ska anropa `BidRules`, och `ValidateNextBid` ska följa regeln |
-| Regressionstest | – |
+| Regressionstest | `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` testar sluttidskontrollen genom hela kedjan, inklusive `BidRepository`. Dubbleringen av reglerna kvarstår |
 | Status | Öppen |
 
 ### AV-08: Auktioner kunde inte skapas i utvecklingsdatabasen
