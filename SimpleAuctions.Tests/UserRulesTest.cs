@@ -55,4 +55,16 @@ public class UserRulesTests
     {
         Assert.Equal("seller@example.test", UserRules.NormalizeEmail("  Seller@Example.TEST "));
     }
+    
+    [Fact]
+    public void Validate_Password7Characters_ReturnsError()
+    {
+        Assert.NotNull(UserRules.Validate(ValidEmail, new string('a', 7)));
+    }
+
+    [Fact]
+    public void Validate_Password8Characters_ReturnsNoError()
+    {
+        Assert.Null(UserRules.Validate(ValidEmail, new string('a', 8)));
+    }
 }
