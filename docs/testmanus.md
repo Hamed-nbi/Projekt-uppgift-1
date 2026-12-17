@@ -212,7 +212,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 
 ## 6. Observationer
 
-- `GET /api/auctions` listar även avslutade auktioner och visar inte status.
+- `GET /api/auctions` - Historisk observation från testomgång 1: `GET /api/auctions` listade avslutade auktioner utan status. Funktionen har sedan ändrats. Den nya listningen testas i testomgång 3 och automatiseras i API-testerna.
 - Lösenord saknar minimilängd, så `"a"` godtas.
 - Ingen begränsning av antalet misslyckade inloggningsförsök.
 - Inloggning mot en användare vars lösenordshash är ogiltig ger 500 i stället för 401. Upptäckt i testomgång 2 mot seed-data. Låg allvarlighet: uppstår bara vid felaktig data i databasen.
@@ -246,6 +246,17 @@ Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-b
 | B-09 | Exakt 1 kr högre | Auktion 2 (högsta 150), `151` | 201 | 201 | ✅ |
 | – | Regression: mappen Felfall | Se avsnitt 2 | Oförändrat | Samma statuskoder som omgång 1 (401, 401, 401, 409, 400, 400, 404, 403) | ✅ |
 
+## 9. Testomgång 3: listning, status och sortering
+
+| Verktyg | Postman, samlingen `Simple Auctions` |
+| ID | Testfall | Anrop | Förväntat resultat | Faktiskt resultat | Status | Automatisering |
+|---|---|---|---|---|---|---|
+| L-01 | Lista alla auktioner | `GET /api/auctions` | 200. Raderna innehåller `status` och `ended`; standardordningen är sluttid stigande.| ✅ | `AuctionApiTests.ListAuctions_NotLoggedIn_Returns200` |
+| L-02 | Filtrera pågående auktioner | `GET /api/auctions?status=active` | 200. Alla rader har `status: "active"` och `ended: false`.| ✅ | `AuctionApiTests.ListAuctions_StatusActive_ReturnsOnlyActiveAuctions` |
+| L-03 | Filtrera avslutade auktioner | `GET /api/auctions?status=ended` | 200. Alla rader har `status: "ended"` och `ended: true`. | ✅ | `AuctionApiTests.ListAuctions_StatusEnded_ReturnsOnlyEndedAuctions` |
+| L-04 | Sortera startpris fallande | `GET /api/auctions?sortBy=startPrice&sortDirection=desc` | 200. Startpriserna visas från högst till lägst. Med seed-data: 100, 100, 50, 50. | ✅ | `AuctionApiTests.ListAuctions_SortByStartPriceDescending_ReturnsHighestPriceFirst` |
+| L-05 | Ogiltig status | `GET /api/auctions?status=unknown` | 400 Bad Request. | ✅ | `AuctionApiTests.ListAuctions_InvalidStatus_Returns400` |
+L-01/L-02 testades mot user10 och L-03–L-05 mot user10_tests
 ## Postman tester – Bid API
 
 | Testfall | Förväntat | Faktiskt | Status |

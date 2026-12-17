@@ -34,6 +34,67 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Fact]
+    public async Task ListAuctions_StatusActive_ReturnsOnlyActiveAuctions()
+   {
+        var response = await factory.CreateClient()
+            .GetAsync("/api/auctions?status=active");
+
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var auctions = json.EnumerateArray().ToArray();
+
+        Assert.NotEmpty(auctions);
+        Assert.All(auctions, auction =>
+        {
+            Assert.Equal("active", auction.GetProperty("status").GetString());
+            Assert.False(auction.GetProperty("ended").GetBoolean());
+        });
+    }
+
+    [Fact]
+    public async Task ListAuctions_StatusEnded_ReturnsOnlyEndedAuctions()
+    {
+        var response = await factory.CreateClient()
+            .GetAsync("/api/auctions?status=ended");
+
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var auctions = json.EnumerateArray().ToArray();
+
+        Assert.NotEmpty(auctions);
+        Assert.All(auctions, auction =>
+        {
+            Assert.Equal("ended", auction.GetProperty("status").GetString());
+            Assert.True(auction.GetProperty("ended").GetBoolean());
+        });
+    }
+
+    [Fact]
+    public async Task ListAuctions_SortByStartPriceDescending_ReturnsHighestPriceFirst()
+    {
+        var response = await factory.CreateClient()
+            .GetAsync("/api/auctions?sortBy=startPrice&sortDirection=desc");
+
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        var prices = json.EnumerateArray()
+            .Select(auction => auction.GetProperty("startPrice").GetDecimal())
+            .ToArray();
+
+        Assert.Equal(new[] { 100m, 100m, 50m, 50m }, prices);
+    }
+
+    [Fact]
+    public async Task ListAuctions_InvalidStatus_Returns400()
+    {
+        var response = await factory.CreateClient()
+            .GetAsync("/api/auctions?status=unknown");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact] // F-01
     public async Task CreateAuction_NotLoggedIn_Returns401()
     {
