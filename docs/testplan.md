@@ -53,7 +53,13 @@ Budregler, validering och vinnarlogik testas isolerat med xUnit. I enhetstestern
 Integrationstester behövs för att vissa fel bara uppstår mot en riktig databas, till exempel kolumngränser (AV-05), unika index och samtidiga bud. 
 
 ### 3.4 API-tester
-Vi verifierar statuskoder, svar och dataeffekter samt inloggning, utloggning och tillåten respektive nekad åtkomst för varje skyddad endpoint. Testfallen bygger på testmanusen från den manuella testningen.
+API-testerna (`AuthApiTests`, `AuctionApiTests`) startar hela API:et i minnet med
+`WebApplicationFactory` och skickar riktiga HTTP-anrop mot det. De körs mot testdatabasen,
+som återställs före varje test med `TestDatabase.ResetAsync()`. Testerna verifierar
+statuskoder, svar och dataeffekter samt inloggning, utloggning och tillåten respektive nekad
+åtkomst för varje skyddad endpoint. Behörighet testas på den här nivån eftersom det är först
+här som hela kedjan med session, cookie och endpoint är med. Testfallen bygger på testmanusen
+från den manuella testningen, och varje test hänvisar till testfallets ID.
 
 ### 3.5 TDD
 Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. För centrala regler gör vi en avsiktlig feländring i koden för att kontrollera att testet faktiskt upptäcker det.
@@ -175,9 +181,9 @@ pipelinen är på plats.
 
 | Nivå | Testklasser | Antal | Godkända | Senaste körning |
 |---|---|---|---|---|
-| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 71 | 71 | 2026-12-15, lokalt |
-| Integration | `TestDatabaseTests`, `AuctionTests` | 6 | 6 | 2026-12-15, lokalt |
-| API | – | 0 | – | Ej implementerade |
+| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 71 | 71 | 2026-12-17, lokalt och CI |
+| Integration | `TestDatabaseTests`, `AuctionTests` | 6 | 6 | 2026-12-17, lokalt och CI |
+| API | `AuthApiTests`, `AuctionApiTests` | 15 | 15 | 2026-12-17, lokalt och CI |
 
 ### Analys av misslyckade tester och fel i miljön
 | Datum | Symptom | Felet låg i | Orsak och åtgärd |
@@ -208,11 +214,11 @@ Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller va
 | AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | – | Öppen |
 | AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
 | AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
-| AV-07 | Budreglerna finns både i BidRules och BidRepository och skiljer sig åt | Kod | Budgivning: minst 1 kr högre. Sluttid | – | Öppen |
+| AV-07 | Budreglerna finns både i BidRules och BidRepository och skiljer sig åt | Kod | Budgivning: minst 1 kr högre. Sluttid | `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` (sluttid genom `BidRepository`) | Öppen |
 | AV-08 | Auktioner kunde inte skapas i utvecklingsdatabasen | Schema och kod | Skapa auktion: beskrivning, startpris och sluttid | `AuctionRulesTests`, `AuctionTests.Create_PersistsAuctionAndReturnsItsId`. Manuellt mot `user10` 2026-12-16: giltig auktion 201, utan beskrivning 400, startpris 0 400 | Rättad |
 
 Regressionstesterna för AV-03 och AV-06 testar `BidRules`, men `BidRepository` kontrollerar
-höjning och sluttid med egen kod (AV-07).
+höjning och sluttid med egen kod (AV-07). Sedan API-testerna infördes testas sluttidskontrollen (AV-06) även genom hela kedjan, från HTTP till `BidRepository`.
 
 
 ## 7. Kvarvarande risker och begränsningar
