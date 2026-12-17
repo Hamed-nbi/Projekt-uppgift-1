@@ -114,7 +114,7 @@ jobs:
 
       - uses: github/codeql-action/analyze@v3
 
-        deploy:
+  deploy:
     name: Driftsätt till Render
     needs: [build-and-test, dependency-gate]
     # Endast vid push till main, aldrig från pull requests
