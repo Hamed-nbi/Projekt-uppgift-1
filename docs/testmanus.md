@@ -76,6 +76,8 @@ Auktion 1: skapad av säljaren, `endTime` = `2030-01-01T12:00:00Z`.
 | B-03 | Tomt namn | Inloggad | `POST /api/auctions` `{"name":"","endTime":"2030-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet |
 | B-04 | Största tillåtna belopp | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":9999999999.99}` | 201 | 201 | ✅ | Integration |
 | B-05 | Bud med två decimaler | Inloggad som köpare | `POST /api/auctions/1/bids` `{"amount":10.55}` | 201 | 201 | ✅ | Enhet |
+| B-10 | Lösenord 7 tecken | E-posten finns inte | `POST /api/users` med lösenord `kort123` | 400 | 400 | ✅ | API: AuthApiTests.Register_PasswordShorterThan8Characters_Returns400. Enhet: UserRulesTests.Validate_Password7Characters_ReturnsError |
+| B-11 | Lösenord 8 tecken | E-posten finns inte | `POST /api/users` med lösenord `lösen123` | 201 | 201 | ✅ | Enhet: UserRulesTests.Validate_Password8Characters_ReturnsNoError |
 
 ## 4. Misstänkta buggar
 
@@ -212,8 +214,8 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 
 ## 6. Observationer
 
+- ~~Lösenord saknar minimilängd, så `"a"` godtas.~~ Åtgärdat 2026-12-17: lösenord kräver nu 8–128 tecken (regel 8 i `AuctionRules.md`).
 - `GET /api/auctions` - Historisk observation från testomgång 1: `GET /api/auctions` listade avslutade auktioner utan status. Funktionen har sedan ändrats. Den nya listningen testas i testomgång 3 och automatiseras i API-testerna.
-- Lösenord saknar minimilängd, så `"a"` godtas.
 - Ingen begränsning av antalet misslyckade inloggningsförsök.
 - Inloggning mot en användare vars lösenordshash är ogiltig ger 500 i stället för 401. Upptäckt i testomgång 2 mot seed-data. Låg allvarlighet: uppstår bara vid felaktig data i databasen.
 
