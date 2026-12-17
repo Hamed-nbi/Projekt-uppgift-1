@@ -113,3 +113,35 @@ jobs:
           build-mode: none
 
       - uses: github/codeql-action/analyze@v3
+
+  deploy:
+    name: Driftsätt till Render
+    needs: [build-and-test, dependency-gate]
+    # Endast vid push till main, aldrig från pull requests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: https://simple-auctions-jzv0.onrender.com
+    steps:
+      - name: Starta publicering på Render
+        run: curl --fail --silent --show-error -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+
+      - name: Vänta på den nya versionen
+        run: |
+          for i in $(seq 1 40); do
+            commit=$(curl --silent --max-time 60 "$APP_URL/version" | jq -r '.commit' 2>/dev/null || true)
+            echo "Försök $i: driftsatt commit = $commit"
+            if [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "Ny version är igång."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Den nya versionen kom inte igång inom 10 minuter."
+          exit 1
+
+      - name: Smoke test
+        run: |
+          curl --fail --silent --show-error "$APP_URL/"
+          curl --fail --silent --show-error "$APP_URL/api/auctions"
+          echo "Smoke test godkänt: $APP_URL" >> "$GITHUB_STEP_SUMMARY"
