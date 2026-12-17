@@ -41,6 +41,37 @@ public class BidRepository(IConfiguration configuration)
         return bids;
     }
 
+    public async Task<List<Auction>> GetAuctionsByBuyer(int buyerId)
+    {
+        await using var connection = new MySqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        await using var command = new MySqlCommand("""
+            SELECT DISTINCT a.id, a.name, a.end_time, a.seller_id
+            FROM auctions a
+            INNER JOIN bids b ON b.auction_id = a.id
+            WHERE b.buyer_id = @buyer
+            ORDER BY a.id;
+            """, connection);
+
+        command.Parameters.AddWithValue("@buyer", buyerId);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        List<Auction> auctions = [];
+
+        while (await reader.ReadAsync())
+        {
+            auctions.Add(new Auction(
+                reader.GetInt32("id"),
+                reader.GetString("name"),
+                new DateTimeOffset(DateTime.SpecifyKind(
+                    reader.GetDateTime("end_time"), DateTimeKind.Utc)),
+                reader.GetInt32("seller_id")));
+        }
+
+        return auctions;
+    }
+
     public async Task<(Bid? Bid, string? Error, bool Found)> Create(
         int auctionId, decimal amount, int buyerId)
     {

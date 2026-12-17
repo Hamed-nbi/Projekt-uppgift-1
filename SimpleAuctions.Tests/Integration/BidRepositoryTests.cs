@@ -202,4 +202,19 @@ public class BidRepositoryTests
         var bids = await repository.GetByAuction(auctionId);
         Assert.Empty(bids);
     }
+
+    [Fact]
+    public async Task GetAuctionsByBuyer()
+    {
+        await TestDatabase.ResetAsync();
+
+        var auctions = await repository.GetAuctionsByBuyer(2);
+
+        Assert.Equal(2, auctions.Count);
+        Assert.Contains(auctions, auction => auction.Id == 2);
+        Assert.Contains(auctions, auction =>
+            auction.Id == 3 && auction.EndTime < DateTimeOffset.UtcNow);
+        Assert.DoesNotContain(auctions, auction =>
+            auction.Id == 1 || auction.Id == 4);
+    }
 }

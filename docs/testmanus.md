@@ -242,3 +242,5 @@ Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-b
 | Bud under högsta bud | 400 | | |
 | Bud med minst 1 kr höjning | 201 | | |
 | Bud efter sluttid | 400 | | |
+| `GET /api/auctions/my-bids`, utloggad | 401 | 401 | ✅ |
+| `GET /api/auctions/my-bids`, inloggad utan bud | 200 `[]` | 200 `[]` | ✅ |
