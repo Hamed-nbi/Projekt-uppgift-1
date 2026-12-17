@@ -92,6 +92,7 @@ public class BidTests
     [Theory]
     [InlineData(100, 100)]
     [InlineData(90, 100)]
+    [InlineData(100.99, 100)]
     public void ValidateNextBid_NotHigherAmount_ReturnsError(decimal amount, decimal highestBid)
     {
         var result = BidRules.ValidateNextBid(amount, highestBid);

@@ -208,10 +208,11 @@ Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller va
 | AV-04 | Säljare kan buda på egen auktion | Kod | Budgivning: ej egen auktion | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` | Rättad; 65/65 tester passerade |
 | AV-05 | För stort belopp ger 500 | Kod | Saknas i regler | – | Öppen |
 | AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
-| AV-07 | Budreglerna finns både i BidRules och BidRepository och skiljer sig åt | Kod | Budgivning: minst 1 kr högre. Sluttid | – | Öppen |
+| AV-07 | Budreglerna skiljde sig åt mellan BidRules och BidRepository | Kod | Budgivning: minst 1 kr högre. Sluttid | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase` | Rättad; 68/68 tester passerade |
 
-Regressionstesterna för AV-03 och AV-06 testar `BidRules`, men `BidRepository` kontrollerar
-höjning och sluttid med egen kod (AV-07).
+`BidRepository.Create` använder `BidRules` för budvalidering och sluttid. Nästa bud måste
+vara minst 1 kr högre. Enhets- och integrationstester täcker 100,99 (avvisas) och 101
+(godtas) efter ett bud på 100.
 
 
 ## 7. Kvarvarande risker och begränsningar

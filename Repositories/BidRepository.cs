@@ -81,8 +81,10 @@ public class BidRepository(IConfiguration configuration)
         if (error is not null)
             return (null, error, true);
 
-        if (DateTimeOffset.UtcNow >= endTime)
-            return (null, "Auction has ended.", true);
+        error = BidRules.CheckTime(DateTimeOffset.UtcNow, endTime);
+
+        if (error is not null)
+            return (null, error, true);
 
         decimal? highestBid = null;
 

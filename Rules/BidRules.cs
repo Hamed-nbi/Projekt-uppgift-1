@@ -15,12 +15,12 @@ public static class BidRules
     }
 
     public static string? ValidateSellerBid(int buyerId, int sellerId)
-    {
-        if (buyerId == sellerId)
-            return "Seller cannot bid on their own auction";
+{
+    if (buyerId == sellerId)
+        return "Seller cannot bid on their own auction";
 
-        return null;
-    }
+    return null;
+}
 
     public static string? ValidateFirstBid(decimal amount, decimal startPrice)
     {
@@ -32,8 +32,8 @@ public static class BidRules
 
     public static string? ValidateNextBid(decimal amount, decimal currentBid)
     {
-        if (amount <= currentBid)
-            return "Bid must be greater than the current bid";
+        if (amount < currentBid + 1m)
+            return "Bid must be at least 1 greater than the current bid";
 
         return null;
     }

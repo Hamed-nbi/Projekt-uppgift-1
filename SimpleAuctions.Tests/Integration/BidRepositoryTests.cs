@@ -157,4 +157,34 @@ public class BidRepositoryTests
         var bids = await repository.GetByAuction(auctionId);
         Assert.Empty(bids);
     }
+
+    [Fact]
+    public async Task Create_NextBidLessThanOneKrHigher_ReturnsError()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, _, auctionId) = await CreateTestAuction();
+        var first = await repository.Create(auctionId, 100m, buyerId);
+        var next = await repository.Create(auctionId, 100.99m, buyerId);
+
+        Assert.NotNull(first.Bid);
+        Assert.Null(next.Bid);
+        Assert.NotNull(next.Error);
+
+        var bids = await repository.GetByAuction(auctionId);
+        Assert.Single(bids);
+    }
+
+    [Fact]
+    public async Task Create_NextBidExactlyOneKrHigher_SavesToDatabase()
+    {
+        await TestDatabase.ResetAsync();
+
+        var (buyerId, _, auctionId) = await CreateTestAuction();
+        await repository.Create(auctionId, 100m, buyerId);
+        var result = await repository.Create(auctionId, 101m, buyerId);
+
+        Assert.NotNull(result.Bid);
+        Assert.Null(result.Error);
+    }
 }

@@ -189,12 +189,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-16, vid granskning av kod mot regler |
 | Allvarlighet | Medel |
 | Förväntat | En regel: nytt bud minst 1 kr högre (`AuctionRules.md`), testad där den används |
-| Faktiskt | `BidRepository` kräver minst 1 kr högre och kontrollerar sluttid med egen kod. `BidRules.ValidateNextBid` godtar allt som är högre (100,01 efter 100), och `BidRules.CheckTime` anropas inte. Enhetstesterna testar alltså inte koden som körs |
+| Faktiskt | Vid upptäckten godkände `BidRules.ValidateNextBid` höjningar under 1 kr och repositoryt kontrollerade sluttiden separat. Efter ändringen avvisas 100,99 och 101 godtas efter ett bud på 100. |
 | Felet ligger i | Kod (dubblerad logik, avvikelse mellan regler och kod) |
 | Krav som berörs | Budgivning: minst 1 kr högre. Sluttid |
-| Åtgärd | `BidRepository` ska anropa `BidRules`, och `ValidateNextBid` ska följa regeln |
-| Regressionstest | – |
-| Status | Öppen |
+| Åtgärd | `BidRepository` använder `BidRules` för sluttidskontroll och budregler. `ValidateNextBid` kräver minst 1 kr höjning. |
+| Regressionstest | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase` |
+| Status | Rättad; hela testsviten passerade (68/68) |
 
 ## 6. Observationer
 
