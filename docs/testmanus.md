@@ -231,3 +231,14 @@ Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-b
 | B-08 | Mindre än 1 kr högre | Auktion 2 (högsta 150), `150.99` | 400 | 400 | ✅ |
 | B-09 | Exakt 1 kr högre | Auktion 2 (högsta 150), `151` | 201 | 201 | ✅ |
 | – | Regression: mappen Felfall | Se avsnitt 2 | Oförändrat | Samma statuskoder som omgång 1 (401, 401, 401, 409, 400, 400, 404, 403) | ✅ |
+
+## Postman tester – Bid API
+
+| Testfall | Förväntat | Faktiskt | Status |
+|---|---|---|---|
+| Lägga giltigt bud | 201 | 201 | ✅ |
+| Hämta budhistorik | 200 | | ✅ |
+| Bud under startpris | 400 | | |
+| Bud under högsta bud | 400 | | |
+| Bud med minst 1 kr höjning | 201 | | |
+| Bud efter sluttid | 400 | | | 
