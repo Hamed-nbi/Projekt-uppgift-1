@@ -2,6 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using SimpleAuctions.Tests.Integration;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using SimpleAuctions.Models;
 
 namespace SimpleAuctions.Tests.Api;
 
@@ -119,5 +124,27 @@ public class AuthApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyn
         var response = await factory.CreateClient().GetAsync("/api/users/1");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_SeedUserWithMockedHasher_Returns200()
+    {
+        // Seed-användarna har ogiltiga hashar. Lösenordskontrollen ersätts med en mock,
+        // så att inloggningslogiken testas isolerat från den riktiga hashningen.
+        var hasher = new Mock<IPasswordHasher<User>>();
+        hasher.Setup(h => h.VerifyHashedPassword(
+                It.IsAny<User>(), "seed-not-a-real-hash", "valfritt-losenord"))
+            .Returns(PasswordVerificationResult.Success);
+
+        var client = factory.WithWebHostBuilder(builder =>
+                builder.ConfigureTestServices(services => services.AddSingleton(hasher.Object)))
+            .CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/auth/login",
+            new { email = "seller@example.test", password = "valfritt-losenord" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        hasher.Verify(h => h.VerifyHashedPassword(
+            It.IsAny<User>(), "seed-not-a-real-hash", "valfritt-losenord"), Times.Once);
     }
 }
