@@ -30,14 +30,14 @@ Riskerna bedöms utifrån sannolikhet och konsekvens. Högst prioritet har riske
 | ID | Risk | Konsekvens | Sannolikhet | Prioritet | Hantering |
 |---|---|---|---|---|---|
 | R-01 | Ogiltiga bud godtas (negativa, noll, lägre än nuvarande) | Fel vinnare eller fel slutpris | Hög – inträffat (AV-01–AV-03) | Hög | Enhetstester av budregler, TDD vid rättning |
-| R-02 | Bud godtas efter sluttid | Sent bud vinner, orättvist resultat | Hög – inträffat (AV-06) | Hög | Enhetstester med styrbar klocka (`TimeProvider`) |
+| R-02 | Bud godtas efter sluttid | Sent bud vinner, orättvist resultat | Hög – inträffat (AV-06) | Hög | Enhetstester där tiden skickas in som parameter, API-test av sent bud |
 | R-03 | Säljare budar på egen auktion | Priset drivs upp på konstgjord väg | Hög – inträffat (AV-04) | Hög | Enhetstest av regeln, API-test |
-| R-04 | Obehörig åtkomst (ej inloggad, fel användare, ej admin) | Användare gör sådant de inte får | Medel | Hög | API-tester av 401/403 för varje skyddad endpoint |
-| R-05 | Samtidiga bud hanteras fel | Två bud med samma belopp godtas, eller ett lägre bud vinner | Medel | Hög | Integrationstest med parallella anrop, transaktion i databasen |
+| R-04 | Obehörig åtkomst (ej inloggad, fel användare, ej admin) | Användare gör sådant de inte får | Medel | Hög | API-tester av 401/403 för varje skyddad endpoint, /my-bids saknar automatiserat 401-test |
+| R-05 | Samtidiga bud hanteras fel | Två bud med samma belopp godtas, eller ett lägre bud vinner | Medel | Hög | Ej testat. Se kvarvarande risker |
 | R-06 | Ogiltig indata ger serverfel | 500 i stället för tydligt fel, dålig användarupplevelse | Hög – inträffat (AV-05) | Medel | Gränsvärdestester på enhets- och integrationsnivå |
-| R-07 | Fel vinnare eller pris vid avslut | Felaktigt resultat | Låg | Hög | Enhetstester av vinnarlogik |
+| R-07 | Fel vinnare eller pris vid avslut | Felaktigt resultat | Låg | Hög | Manuell kontroll mot seed-data. Automatiserade tester saknas |
 | R-08 | Lösenord eller connection string checkas in | Databasen kan nås av obehöriga | Låg | Hög | Secrets i user-secrets/GitHub Secrets, granskning |
-| R-9 | Fel i driftsatt miljö (konfiguration, databas) | API:et fungerar lokalt men inte i molnet | Medel | Medel | Kontroll av driftsatt API efter leverans |
+| R-09 | Fel i driftsatt miljö (konfiguration, databas) | API:et fungerar lokalt men inte i molnet | Medel | Medel | Kontroll av driftsatt API efter leverans |
 
 **Prioritering:** R-01 till R-03 hanteras först eftersom de redan har inträffat och påverkar huvudfunktionerna direkt.
 
@@ -47,7 +47,7 @@ Riskerna bedöms utifrån sannolikhet och konsekvens. Högst prioritet har riske
 Nya funktioner utforskas manuellt i Postman innan de automatiseras. Vi använder ekvivalensklasser och gränsvärden för att pröva både giltiga och ogiltiga anrop. Testfall, förväntat resultat och faktiskt resultat dokumenteras i `testmanus.md`. Den första utforskande testomgången hittade sex avvikelser (AV-01-AV-06) som inte framgick av specifikationen och som nu styr vilka automatiserade tester vi skriver först. Manuellt behålls även bedömning av felmeddelanden och kontroll av det driftsatta API:et.
 
 ### 3.2 Enhetstester
-Budregler, validering och vinnarlogik testas isolerat med xUnit. I enhetstesterna ersätts databasen med mockar och klockan med en styrbar testklocka. Då kan reglerna testas snabbt och isolerat, även exakt vid sluttiden.
+Budregler och validering testas isolerat med xUnit. Tid skickas in som parameter (`CheckTime(now, endTime)`, `AuctionRules.Validate(..., now)`), så att gränsfall exakt vid sluttiden kan testas utan att vänta. Moq används i API-testet `Login_SeedUserWithMockedHasher_Returns200` för att ersätta lösenordshashningen och isolera inloggningslogiken. Då kan reglerna testas snabbt och isolerat, även exakt vid sluttiden.
 
 ### 3.3 Integrationstester
 Integrationstester behövs för att vissa fel bara uppstår mot en riktig databas, till exempel kolumngränser (AV-05), unika index och samtidiga bud. 
@@ -62,7 +62,7 @@ här som hela kedjan med session, cookie och endpoint är med. Testfallen bygger
 från den manuella testningen, och varje test hänvisar till testfallets ID.
 
 ### 3.5 TDD
-Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. För centrala regler gör vi en avsiktlig feländring i koden för att kontrollera att testet faktiskt upptäcker det.
+Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. Exempel: lösenordslängden (PR #26), där testerna för 7 och 8 tecken skrevs och var röda innan `UserRules` ändrades. För att kontrollera att testerna faktiskt upptäcker fel gjorde vi också en avsiktlig feländring (PR #17), se avsnitt 6.
 
 ## 4. Testmiljö och testdata
 
@@ -243,13 +243,16 @@ verifierar också sluttidskontrollen genom HTTP-kedjan.
 | Område | Varför | Konsekvens |
 |---|---|---|
 | Prestanda och belastning | Utanför projektets tidsram | Okänt hur API:et beter sig vid hög last |
-| Samtidighet | Testas med ett fåtal parallella anrop, inte uttömmande | Sällsynta kapplöpningsfel kan finnas kvar |
+| Samtidighet | Inte testat. Svårt att framkalla manuellt och tidsramen räckte inte | Sällsynta kapplöpningsfel kan finnas kvar |
 | Webbläsarbeteende | API:et har inget gränssnitt, testas via Postman och xUnit | Cookie-hantering i webbläsare är overifierad |
 
 ### Kända begränsningar i systemet
 - Sessioner lagras i serverns minne. De försvinner vid omstart och
   fungerar inte om API:et körs på flera instanser.
 - Inget CSRF-skydd utöver SameSite-cookien.
+- Samtidiga bud: `BidRepository.Create` läser högsta budet och sparar det nya utan transaktion. Två bud med samma belopp samtidigt kan båda godtas. Föreslagen åtgärd: transaktion med radlås (`SELECT ... FOR UPDATE`).
+- Startpris under 1 kr: startpris från 0,01 kr tillåts, men `LowestBidPossible` kräver minst 1 kr för första budet. En auktion med startpris 0,50 kan då inte få ett bud på startpriset.
+- Sessionerna försvinner när Render-tjänsten somnar efter 15 minuter utan trafik.
 
 ### Säkerhetsrisk och föreslagen åtgärd
 **Risk:** Inloggningen saknar begränsning av antalet försök.
