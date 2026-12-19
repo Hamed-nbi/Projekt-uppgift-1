@@ -292,3 +292,18 @@ Användare: `demo-seller@example.test`, `demo-buyer@example.test`.
 | D-11 | Lista pågående | `?status=active` | 200, `status: "active"` | 200, som förväntat | ✅ |
 
 Alla rättningar som verifierats lokalt och i CI fungerar även i den driftsatta miljön.
+
+## Avbrutna auktioner – automatiserade tester
+
+| ID | Testfall | Förutsättning | Testdata | Förväntat | Faktiskt | Automatisera |
+|---|---|---|---|---|---|---|
+| AB-01 | Lista avbrutna auktioner | Auktion 1 har avbrutits | `status=cancelled` | Listan innehåller auktion 1 | Godkänt i CI | `ListAuctions_StatusCancelled_ReturnsCancelledAuction` |
+| AB-02 | Status efter sluttid | Auktionen är avbruten och sluttiden har passerat | `Ended=true`, `CancelledAt` har värde | Status är `cancelled` | Godkänt i CI | `Status_WhenCancelledAndEnded_ReturnsCancelled` |
+| AB-03 | Samtidiga lika stora bud | Auktion 1 är pågående utan bud | Två bud på 100 kr | Endast ett bud accepteras | Godkänt i CI | `PlaceBid_ConcurrentEqualBids_OnlyOneSucceeds` |
+| AB-04 | Samtidigt bud och avbrytning | Auktion 1 är pågående | Bud på 100 kr och avbrytning | Auktionen avbryts. Budet kan accepteras om det behandlas först. | Godkänt i CI | `CancelAndBid_Concurrent_LeavesAuctionCancelled` |
+
+### Resultat
+
+- Datum: 2026-12-19
+- GitHub Actions: 119 godkända tester, 0 misslyckade.
+- Manuell testning av avbrytningsanropet i Postman återstår.

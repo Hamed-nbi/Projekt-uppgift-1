@@ -105,7 +105,11 @@ avslutade auktioner), så att resultaten inte ändras över tid.
 | Avslutad auktion med bud | Vinnare och slutpris |
 | Avslutad auktion utan bud | Ingen vinnare |
 
-Kolumnen is_admin finns, men admin-användare och avbruten auktion läggs till när funktionen implementeras. Tester som loggar in registrerar egna användare via API:et, eftersom
+Schemat innehåller `is_admin` och `cancelled_at`.
+Tester för avbrutna auktioner använder `Cancel()` för att skapa
+en avbruten auktion under testet.
+
+En administratörsanvändare saknas ännu i `seed-test.sql`. Tester som loggar in registrerar egna användare via API:et, eftersom
 seed-datan inte innehåller giltiga lösenordshashar.
 
 ### Konfiguration
@@ -193,10 +197,21 @@ Detaljerade testfall och resultat finns i `testmanus.md`.
 Körs med `dotnet test SimpleAuctions.slnx`. Körs lokalt och i CI vid varje pull request och push.
 
 | Nivå | Testklasser | Antal | Godkända | Senaste körning |
-|---|---|---|---|---|
-| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 78 | 78 | 2026-12-18, lokalt och CI |
-| Integration | `TestDatabaseTests`, `AuctionTests`, `BidRepositoryTests` | 16 | 16 | 2026-12-18, lokalt och CI |
-| API | `AuthApiTests`, `AuctionApiTests` | 21 | 21 | 2026-12-18, lokalt och CI |
+|---|---|---:|---:|---|
+| Enhet | BidTests, UserRulesTests, AuctionRulesTests, AuctionListItemDtoTests | 80 | 80 | 2026-12-19, CI |
+| Integration | AuctionTests, BidRepositoryTests, TestDatabaseTests | 16 | 16 | 2026-12-19, CI |
+| API | AuctionApiTests, AuthApiTests | 23 | 23 | 2026-12-19, CI |
+
+Senaste verifierade CI-körningen
+
+- Datum: 2026-12-19 18:30
+- Commit: `2c153e51dd6b4eb5105a38796f78096454320d2a`
+- Miljö: GitHub Actions
+- Pull request: #34
+
+| Totalt | Godkända | Misslyckade | Överhoppade |
+|---|---|---|---|
+| 119 | 119 | 0 | 0 |
 
 ### Analys av misslyckade tester och fel i miljön
 | Datum | Symptom | Felet låg i | Orsak och åtgärd |
