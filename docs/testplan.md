@@ -176,6 +176,12 @@ tills pipelinen startade publiceringen, och att smoke testet godkändes mot den 
 ![Väntan på ny version och smoke test](bilder/driftsattning-logg.png)
 ![/version visar samma commit som körningen](bilder/driftsattning-version.png)
 
+Senaste driftsättningen (körning #61, PR #37) visar samma flöde: tre försök svarade med den
+gamla versionen `73f075c` innan `1b2006b` var igång. Smoke testet visar fältet `cancelledAt`,
+vilket bekräftar att migreringen av `user10_prod` gjordes före driftsättningen.
+
+![Körning #61: väntan på ny version och smoke test](bilder/driftsattning-61-logg.png)
+
 ### Skyddade grenar
 `dev` och `main` kräver pull request och att "Bygg och testa" och "Dependency gate" är
 godkända innan merge. Det infördes efter att `dev` av misstag förlorade alla tester
