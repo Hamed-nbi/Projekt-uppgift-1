@@ -5,6 +5,8 @@
 - En auktion ska ha beskrivning, startpris och sluttid.
 - Startpriset måste vara större än 0.
 - Sluttiden måste ligga i framtiden.
+- Namn 1–200 tecken, beskrivning 1–1000 tecken.
+- Startpriset får vara högst 9 999 999 999,99 kr.
 
 ## 2. Budgivning
 - Endast inloggade användare får lägga bud.
@@ -12,6 +14,7 @@
 - Varje nytt bud måste vara minst 1 kr högre än det nuvarande högsta budet.
 - En användare får inte buda på sin egen auktion.
 - Bud kan inte ändras eller tas bort.
+- Ett bud får vara högst 9 999 999 999,99 kr och ha högst två decimaler.
 
 ## 3. Auktionens sluttid
 - Auktionen avslutas när sluttiden nås.

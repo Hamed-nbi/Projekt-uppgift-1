@@ -62,7 +62,7 @@ Auktion 1: skapad av säljaren, `endTime` = `2030-01-01T12:00:00Z`.
 | F-03 | Fel lösenord | Användaren finns | `POST /api/auth/login` `{"email":"seller@example.test","password":"FelLosenord"}` | 401 | 401 | ✅ | API: AuthApiTests.Login_WrongPassword_Returns401 |
 | F-04 | Dubblett användare | G-01 klar | `POST /api/users` med samma e-post | 409 | 409 | ✅ | API: AuthApiTests.Register_DuplicateEmail_Returns409 |
 | F-05 | Kolla inloggning ej inloggad | Utloggad | `GET /api/auth/login` | 401 | 401 | ✅ | API: AuthApiTests.CheckLogin_NotLoggedIn_Returns401 |
-| F-06 | Sluttid bakåt i tiden | Inloggad | `POST /api/auctions` `POST /api/auctions` `{"name":"Test","description":"Test","startPrice":100,"endTime":"2020-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet: AuctionRulesTests.Validate_EndTimeExactlyNow_ReturnsError |
+| F-06 | Sluttid bakåt i tiden | Inloggad | `POST /api/auctions` `{"name":"Test","description":"Test","startPrice":100,"endTime":"2020-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet: AuctionRulesTests.Validate_EndTimeExactlyNow_ReturnsError |
 | F-07 | Bud med tre decimaler | Inloggad | `POST /api/auctions/1/bids` `{"amount":10.555}` | 400 | 400 | ✅ | Enhet: BidTests.Validate_TooManyDecimals_ReturnsError |
 | F-08 | Bud på okänd auktion | Inloggad | `POST /api/auctions/99999/bids` `{"amount":100}` | 404 | 404 | ✅ | API: AuctionApiTests.PlaceBid_UnknownAuction_Returns404 |
 | F-09 | Visa annan användare | Inloggad som användare 1 | `GET /api/users/2` | 403 | 403 | ✅ | API: AuthApiTests.GetOtherUser_LoggedIn_Returns403 |
@@ -152,7 +152,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Säljarens ID jämförs med budgivarens före lagring |
 | Regressionstest | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` |
-| Status | Rättad; hela testsviten passerade (65/65) |
+| Status | Rättad |
 
 ### AV-05: För stort belopp ger serverfel
 
@@ -162,12 +162,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-01, av Philip Sandberg |
 | Allvarlighet | Medel |
 | Förväntat | 400 med felmeddelande |
-| Faktiskt | Integrationstestet verifierar att budet avvisas och inte sparas. Endpointen mappar felet till 400. |
+| Faktiskt | 500 Internal Server Error, databasen avvisar värdet |
 | Felet ligger i | Kod. Kolumnen är `DECIMAL(12,2)` och beloppet valideras inte mot maxvärdet. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | `BidRules.Validate` avvisar belopp över 9 999 999 999,99 kr före databasskrivning. |
 | Regressionstest | `BidTests.Validate_AboveMaximumAmount_ReturnsError`, `BidTests.Validate_MaximumAmount_ReturnsNull`, `BidRepositoryTests.Create_AboveMaximumAmount_ReturnsErrorWithoutSaving` |
-| Status | Rättad; tester passerade |
+| Status | Rättad |
 
 ### AV-06: Bud godtas efter sluttid
 
@@ -181,7 +181,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Felet ligger i | Kod. `BidRepository.Create` kontrollerar inte `end_time`. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Rättas med TDD |
-| Regressionstest | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` |
+| Regressionstest | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError`, `BidRepositoryTests.Create_EndedAuction_ReturnsError`, `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` |
 | Status | Rättad |
 
 ### AV-07: Budreglerna finns på två ställen och säger olika saker
@@ -191,12 +191,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-16, vid granskning av kod mot regler |
 | Allvarlighet | Medel |
 | Förväntat | En regel: nytt bud minst 1 kr högre (`AuctionRules.md`), testad där den används |
-| Faktiskt | Vid upptäckten godkände `BidRules.ValidateNextBid` höjningar under 1 kr och repositoryt kontrollerade sluttiden separat. Efter ändringen avvisas 100,99 och 101 godtas efter ett bud på 100. |
+| Faktiskt | `BidRules.ValidateNextBid` godkände höjningar under 1 kr (100,01 efter 100), och `BidRepository` hade egen kod för höjning och sluttid. Enhetstesterna testade alltså inte koden som kördes. |
 | Felet ligger i | Kod (dubblerad logik, avvikelse mellan regler och kod) |
 | Krav som berörs | Budgivning: minst 1 kr högre. Sluttid |
 | Åtgärd | `BidRepository` använder `BidRules` för sluttidskontroll och budregler. `ValidateNextBid` kräver minst 1 kr höjning. |
 | Regressionstest | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase`, `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` |
-| Status | Rättad; feature-bid-testsviten passerade (72/72 före merge) |
+| Status | Rättad |
 
 ### AV-08: Auktioner kunde inte skapas i utvecklingsdatabasen
 

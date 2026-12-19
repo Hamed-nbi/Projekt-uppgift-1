@@ -65,7 +65,7 @@ aldrig töms av misstag. Saknas miljövariabeln misslyckas integrationstesterna 
 | `Rules/UserRules.cs` | Validering av e-post och lösenord vid registrering |
 | `Database/schema.sql` | Tabellerna, körs mot utvecklings- och testdatabasen |
 | `Database/seed-test.sql` | Känd testdata för integrationstesterna |
-| `SimpleAuctions.Tests/` | xUnit-tester: enhetstester och integrationstester (`Integration/`) |
+| `SimpleAuctions.Tests/` | xUnit-tester: enhetstester, integrationstester (Integration/) och API-tester (Api/) |
 | `SimpleAuctions.slnx` | Solution med API och tester |
 | `docs/` | Testplan och testmanus |
 
@@ -161,6 +161,6 @@ Samma format används för registrering och inloggning.
 
 ## Avgränsning
 
-Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashats med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
+Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashas med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
 
 
