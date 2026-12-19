@@ -319,25 +319,33 @@ vid exakt samtidig avbrytning och budgivning står under kända begränsningar i
 
 ## 12. Testomgång 5: admin, egna auktioner och vinnare
 
-Datum: 2026-12-19. Verktyg: Postman mot `user10` och automatiserade tester mot `user10_tests`.
+Datum: 2026-12-19. Version: grenen `feature/admin-avbryt`. Verktyg: Postman mot `user10` (lokalt API) och automatiserade tester mot `user10_tests`.
 Förutsättning för AD-fallen: en registrerad användare som gjorts till administratör med
 `UPDATE users SET is_admin = 1 WHERE email = '...'`, en vanlig inloggad användare och en pågående auktion.
 
 | ID | Testfall | Förutsättning | Anrop och testdata | Förväntat | Faktiskt | Status | Automatisera |
 |---|---|---|---|---|---|---|---|
-| AD-01 | Avbryta utan inloggning | Utloggad | `POST /api/auctions/1/cancel` | 401 | | | `AdminApiTests.Cancel_NotLoggedIn_Returns401` |
-| AD-02 | Avbryta som vanlig användare | Inloggad, inte admin | `POST /api/auctions/1/cancel` | 403, auktionen pågår fortfarande | | | `AdminApiTests.Cancel_LoggedInNotAdmin_Returns403` |
-| AD-03 | Admin avbryter pågående auktion | Inloggad admin, auktion med bud | `POST /api/auctions/2/cancel`, sedan `GET /api/auctions/2` | 200. Status `cancelled`, `winnerId` null, buden finns kvar | | | `AdminApiTests.Cancel_AdminOngoingAuction_Returns200AndStatusCancelled`, `AuctionRulesTests.ValidateCancel_OngoingAuction_ReturnsNull` |
-| AD-04 | Avbryta en redan avbruten auktion | AD-03 klar | `POST /api/auctions/2/cancel` igen | 409 | | | `AdminApiTests.Cancel_AdminAlreadyCancelled_Returns409`, `AuctionRulesTests.ValidateCancel_AlreadyCancelled_ReturnsError` |
-| AD-05 | Avbryta en avslutad auktion | Inloggad admin | `POST /api/auctions/3/cancel` | 409 | | | `AdminApiTests.Cancel_AdminEndedAuction_Returns409`, `AuctionRulesTests.ValidateCancel_EndedAuction_ReturnsError` (vid och efter sluttid) |
-| AD-06 | Avbryta okänd auktion | Inloggad admin | `POST /api/auctions/99999/cancel` | 404 | | | `AdminApiTests.Cancel_AdminUnknownAuction_Returns404` |
-| AD-07 | Bud på avbruten auktion | AD-03 klar, inloggad köpare | `POST /api/auctions/2/bids` `{"amount":500}` | 400, inget bud sparas | | | `AdminApiTests.PlaceBid_CancelledAuction_Returns400` |
-| EA-01 | Egna auktioner utan inloggning | Utloggad | `GET /api/auctions/mine` | 401 | | | `MyAuctionsApiTests.MyAuctions_NotLoggedIn_Returns401` |
-| EA-02 | Egna auktioner, alla statusar | Säljaren har pågående och avslutade auktioner, med och utan bud | `GET /api/auctions/mine` | 200. Alla säljarens auktioner med rätt `status` | | | `MyAuctionsApiTests.MyAuctions_Seller_ReturnsOngoingAndEndedWithAndWithoutBids` |
-| EA-03 | Andras auktioner visas inte | Inloggad användare med en egen auktion | `GET /api/auctions/mine` | 200. Bara den egna auktionen | | | `MyAuctionsApiTests.MyAuctions_OtherUser_ReturnsOnlyOwnAuctions` |
-| V-01 | Vinnare, avslutad med bud | Auktion 3 (bud 200 av köpare 2) | `GET /api/auctions/3` | `winnerId` 2, `currentPrice` 200 | | | `AuctionApiTests.GetAuction_EndedWithBids_ReturnsHighestBidderAsWinner` |
-| V-02 | Ingen vinnare utan bud | Auktion 4 | `GET /api/auctions/4` | `winnerId` null | | | `AuctionApiTests.GetAuction_EndedWithoutBids_HasNoWinner` |
-| V-03 | Ingen vinnare före sluttid | Auktion 2 (pågående, högsta bud 150) | `GET /api/auctions/2` | `winnerId` null, `currentPrice` 150 | | | `AuctionApiTests.GetAuction_OngoingWithBids_HasNoWinnerYet` |
+| AD-01 | Avbryta utan inloggning | Utloggad | `POST /api/auctions/1/cancel` | 401 | 401 | ✅ | `AdminApiTests.Cancel_NotLoggedIn_Returns401` |
+| AD-02 | Avbryta som vanlig användare | Inloggad, inte admin | `POST /api/auctions/1/cancel` | 403, auktionen pågår fortfarande | 403, status fortfarande `active` | ✅ | `AdminApiTests.Cancel_LoggedInNotAdmin_Returns403` |
+| AD-03 | Admin avbryter pågående auktion | Inloggad admin, auktion med bud | `POST /api/auctions/2/cancel`, sedan `GET /api/auctions/2` | 200. Status `cancelled`, `winnerId` null, buden finns kvar | 200, status `cancelled`, `winnerId` null, buden kvar | ✅ | `AdminApiTests.Cancel_AdminOngoingAuction_Returns200AndStatusCancelled`, `AuctionRulesTests.ValidateCancel_OngoingAuction_ReturnsNull` |
+| AD-04 | Avbryta en redan avbruten auktion | AD-03 klar | `POST /api/auctions/2/cancel` igen | 409 | 409 | ✅ | `AdminApiTests.Cancel_AdminAlreadyCancelled_Returns409`, `AuctionRulesTests.ValidateCancel_AlreadyCancelled_ReturnsError` |
+| AD-05 | Avbryta en avslutad auktion | Inloggad admin | `POST /api/auctions/3/cancel` | 409 | 409 | ✅ | `AdminApiTests.Cancel_AdminEndedAuction_Returns409`, `AuctionRulesTests.ValidateCancel_EndedAuction_ReturnsError` (vid och efter sluttid) |
+| AD-06 | Avbryta okänd auktion | Inloggad admin | `POST /api/auctions/99999/cancel` | 404 | 404 | ✅ | `AdminApiTests.Cancel_AdminUnknownAuction_Returns404` |
+| AD-07 | Bud på avbruten auktion | AD-03 klar, inloggad köpare | `POST /api/auctions/2/bids` `{"amount":500}` | 400, inget bud sparas | 400, inget bud sparat | ✅ | `AdminApiTests.PlaceBid_CancelledAuction_Returns400` |
+| EA-01 | Egna auktioner utan inloggning | Utloggad | `GET /api/auctions/mine` | 401 | 401 | ✅ | `MyAuctionsApiTests.MyAuctions_NotLoggedIn_Returns401` |
+| EA-02 | Egna auktioner, alla statusar | Säljaren har pågående och avslutade auktioner, med och utan bud | `GET /api/auctions/mine` | 200. Alla säljarens auktioner med rätt `status` | 200, pågående och avslutade auktioner med rätt status | ✅ | `MyAuctionsApiTests.MyAuctions_Seller_ReturnsOngoingAndEndedWithAndWithoutBids` |
+| EA-03 | Andras auktioner visas inte | Inloggad användare med en egen auktion | `GET /api/auctions/mine` | 200. Bara den egna auktionen | 200, bara den egna auktionen | ✅ | `MyAuctionsApiTests.MyAuctions_OtherUser_ReturnsOnlyOwnAuctions` |
+| V-01 | Vinnare, avslutad med bud | Auktion 3 (bud 200 av köpare 2) | `GET /api/auctions/3` | `winnerId` 2, `currentPrice` 200 | `winnerId` satt till högsta budgivaren | ✅ | `AuctionApiTests.GetAuction_EndedWithBids_ReturnsHighestBidderAsWinner` |
+| V-02 | Ingen vinnare utan bud | Auktion 4 | `GET /api/auctions/4` | `winnerId` null | `winnerId` null | ✅ | `AuctionApiTests.GetAuction_EndedWithoutBids_HasNoWinner` |
+| V-03 | Ingen vinnare före sluttid | Auktion 2 (pågående, högsta bud 150) | `GET /api/auctions/2` | `winnerId` null, `currentPrice` 150 | `winnerId` null, `currentPrice` satt | ✅ | `AuctionApiTests.GetAuction_OngoingWithBids_HasNoWinnerYet` |
 
-Auktionsnumren ovan gäller seed-datan i `user10_tests`. I Postman mot `user10` används motsvarande auktioner där.
+Auktionsnumren ovan gäller seed-datan i `user10_tests`. I Postman mot `user10` användes motsvarande auktioner där.
+Avslutade auktioner för AD-05, EA-02 och V-01–V-02 skapades med en sluttid några minuter fram och testades när sluttiden passerat,
+eftersom API:et inte tillåter sluttid i dåtid (F-06).
+
+**Resultat:** 13 av 13 testfall gav förväntat resultat.
+
+**Observation (miljö):** Postman sparade inte sessionskakan automatiskt i den lokala Git-workspacen, så anrop efter
+inloggning gav 401. Kakan skickades i stället manuellt som header (`Cookie: SimpleAuctions.Session=...`).
+Felet låg i verktyget, inte i API:et: samma flöden går igenom i de automatiserade API-testerna.
 
