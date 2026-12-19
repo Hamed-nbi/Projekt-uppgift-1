@@ -62,6 +62,37 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         Assert.Single(bids);
     }
 
+    [Fact]
+    public async Task CancelAndBid_Concurrent_LeavesAuctionCancelled()
+    {
+        var auctions = new AuctionRepository(TestDatabase.Configuration);
+        var bids = new BidRepository(TestDatabase.Configuration);
+
+        var cancelTask = auctions.Cancel(1, DateTimeOffset.UtcNow);
+        var bidTask = bids.Create(1, 100m, 2);
+
+        bool cancelled = await cancelTask;
+        var bidResult = await bidTask;
+
+        Assert.True(cancelled);
+
+        var auction = await auctions.GetById(1);
+        Assert.NotNull(auction);
+        Assert.True(auction!.CancelledAt.HasValue);
+
+       var savedBids = await bids.GetByAuction(1);
+
+       if (bidResult.Bid is null)
+       {
+           Assert.Equal("Auction has been cancelled.", bidResult.Error);
+           Assert.Empty(savedBids);
+       }
+       else
+       {
+           Assert.Single(savedBids);
+       }
+    }
+
     [Fact] // G-05
     public async Task ListAuctions_NotLoggedIn_Returns200()
     {
