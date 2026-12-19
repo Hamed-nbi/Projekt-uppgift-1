@@ -65,7 +65,7 @@ aldrig töms av misstag. Saknas miljövariabeln misslyckas integrationstesterna 
 | `Rules/UserRules.cs` | Validering av e-post och lösenord vid registrering |
 | `Database/schema.sql` | Tabellerna, körs mot utvecklings- och testdatabasen |
 | `Database/seed-test.sql` | Känd testdata för integrationstesterna |
-| `SimpleAuctions.Tests/` | xUnit-tester: enhetstester och integrationstester (`Integration/`) |
+| `SimpleAuctions.Tests/` | xUnit-tester: enhetstester, integrationstester (Integration/) och API-tester (Api/) |
 | `SimpleAuctions.slnx` | Solution med API och tester |
 | `docs/` | Testplan och testmanus |
 
@@ -87,7 +87,7 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 - Alla tider lagras i UTC. Skicka `endTime` som ISO 8601 med `Z` eller explicit offset.
 - Säljare och köpare tas från sessionen. Budets tid sätts av servern.
 - Auktionens status härleds från tiden.
-- Startpris lagras, men första budet kontrolleras ännu inte mot startpriset. Kolumnen `is_admin` finns, men admin-funktionen är inte implementerad.
+- Första budet måste vara minst startpriset. Kolumnen `is_admin` finns, men admin-funktionen är inte implementerad.
 - Det finns inga reservationspriser, dolda bud, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
 
 `GET /api/auctions/{id}` visar även `ended`, `currentPrice`, `winnerId` och `bids`. Pris är `null` före första budet och vinnare är `null` före avslut eller om bud saknas. Dessa värden lagras inte separat.
@@ -150,6 +150,6 @@ Samma format används för registrering och inloggning.
 
 ## Avgränsning
 
-Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashats med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
+Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashas med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
 
 
