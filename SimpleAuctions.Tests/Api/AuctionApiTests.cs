@@ -1,3 +1,4 @@
+using SimpleAuctions.Repositories;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -24,6 +25,24 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         (await client.PostAsJsonAsync("/api/users", new { email, password = Password })).EnsureSuccessStatusCode();
         (await client.PostAsJsonAsync("/api/auth/login", new { email, password = Password })).EnsureSuccessStatusCode();
         return client;
+    }
+
+    [Fact] // AB-01
+    public async Task ListAuctions_StatusCancelled_ReturnsCancelledAuction()
+    {
+        var repository = new AuctionRepository(TestDatabase.Configuration);
+
+        bool cancelled = await repository.Cancel(1, DateTimeOffset.UtcNow);
+        Assert.True(cancelled);
+
+        var client = factory.CreateClient();
+        var auctions = await client.GetFromJsonAsync<JsonElement>(
+            "/api/auctions?status=cancelled");
+
+        var auction = Assert.Single(auctions.EnumerateArray().ToArray());
+
+        Assert.Equal(1, auction.GetProperty("id").GetInt32());
+        Assert.Equal("cancelled", auction.GetProperty("status").GetString());
     }
 
     [Fact] // G-05
@@ -155,5 +174,42 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         var response = await client.PostAsJsonAsync("/api/auctions/3/bids", new { amount = 300 });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact] // V-01
+    public async Task GetAuction_EndedWithBids_ReturnsHighestBidderAsWinner()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/3");
+
+        Assert.True(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(200m, auction.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(2, auction.GetProperty("winnerId").GetInt32());
+    }
+
+    [Fact] // V-02
+    public async Task GetAuction_EndedWithoutBids_HasNoWinner()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/4");
+
+        Assert.True(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, auction.GetProperty("winnerId").ValueKind);
+    }
+
+    [Fact] // V-03
+    public async Task GetAuction_OngoingWithBids_HasNoWinnerYet()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/2");
+
+        Assert.False(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(150m, auction.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, auction.GetProperty("winnerId").ValueKind);
+    }
+
+    [Fact] // D-03
+    public async Task MyBids_NotLoggedIn_Returns401()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/auctions/my-bids");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

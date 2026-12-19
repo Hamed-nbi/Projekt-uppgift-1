@@ -21,6 +21,9 @@ Lösenord checkas aldrig in. De sätts lokalt med user-secrets och miljövariabl
 ### Starta API:et
 
 1. Skapa tabellerna i `user10` med `Database/schema.sql` om de saknas (till exempel i DBeaver).
+   Om tabellerna skapades före avbrytningsfunktionen saknas kolumnen `cancelled_at`. Kör då
+   `Database/migrations/001-add-cancelled-at.sql` en gång. Samma skript måste köras i `user10_prod`
+   innan en version med avbrytning driftsätts, annars ger alla auktionsanrop 500.
 2. Sätt anslutningen från projektmappen och starta:
 
 ```bash
@@ -29,6 +32,13 @@ dotnet run
 ```
 
 API:et kör på `http://localhost:5000`. Konfigurationen kan också ges med miljövariabeln `ConnectionStrings__AuctionDatabase`.
+
+Det finns ingen endpoint för att göra någon till administratör. Registrera en användare och sätt
+flaggan i databasen:
+
+```sql
+UPDATE users SET is_admin = 1 WHERE email = 'admin@example.test';
+```
 
 ### Kör testerna
 
@@ -65,7 +75,8 @@ aldrig töms av misstag. Saknas miljövariabeln misslyckas integrationstesterna 
 | `Rules/UserRules.cs` | Validering av e-post och lösenord vid registrering |
 | `Database/schema.sql` | Tabellerna, körs mot utvecklings- och testdatabasen |
 | `Database/seed-test.sql` | Känd testdata för integrationstesterna |
-| `SimpleAuctions.Tests/` | xUnit-tester: enhetstester och integrationstester (`Integration/`) |
+| `Database/migrations/` | Ändringar för databaser som skapades före en schemaändring |
+| `SimpleAuctions.Tests/` | xUnit-tester: enhetstester, integrationstester (Integration/) och API-tester (Api/) |
 | `SimpleAuctions.slnx` | Solution med API och tester |
 | `docs/` | Testplan och testmanus |
 
@@ -76,7 +87,7 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 | Tabell | Kolumner |
 | --- | --- |
 | users | id, email (unik), password_hash, is_admin |
-| auctions | id, name, description, start_price, end_time, seller_id |
+| auctions | id, name, description, start_price, end_time, seller_id, cancelled_at |
 | bids | id, amount, time, buyer_id, auction_id |
 
 - Auktionsreglerna (engelsk auktion) beskrivs i `Rules/AuctionRules.md`.
@@ -86,11 +97,18 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 - Bud godtas inte vid eller efter sluttiden.
 - Alla tider lagras i UTC. Skicka `endTime` som ISO 8601 med `Z` eller explicit offset.
 - Säljare och köpare tas från sessionen. Budets tid sätts av servern.
-- Auktionens status härleds från tiden.
-- Startpris lagras, men första budet kontrolleras ännu inte mot startpriset. Kolumnen `is_admin` finns, men admin-funktionen är inte implementerad.
+- Auktionens status beräknas från sluttiden och avbrytningsdatumet.
+- Första budet måste vara minst startpriset och minst 1 kr.
+- Bud på avbrutna auktioner avvisas.
+- Endast administratörer kan avbryta en auktion, och bara medan den pågår. Buden finns kvar i historiken men ingen vinner.
 - Det finns inga reservationspriser, dolda bud, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
 
-`GET /api/auctions/{id}` visar även `ended`, `currentPrice`, `winnerId` och `bids`. Pris är `null` före första budet och vinnare är `null` före avslut eller om bud saknas. Dessa värden lagras inte separat.
+`GET /api/auctions/{id}` visar även `ended`, `status`, `cancelledAt`,
+`currentPrice`, `winnerId` och `bids`.
+
+`currentPrice` är `null` om inga bud finns.
+`winnerId` är `null` om auktionen fortfarande pågår, har avbrutits
+eller saknar bud. En avbruten auktion har alltid status `cancelled`.
 
 ## Endpoints
 
@@ -102,21 +120,38 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 | GET | /api/auth/login | Kontrollera inloggning |
 | DELETE | /api/auth/login | Logga ut |
 | GET | /api/auctions | Lista, filtrera och sortera auktioner |
+| GET | /api/auctions/mine | Lista mina egna auktioner, även avslutade och avbrutna (inloggning krävs) |
 | GET | /api/auctions/my-bids | Lista auktioner jag har budat på (inloggning krävs) |
 | GET | /api/auctions/{id} | Visa auktion, bud och resultat |
 | POST | /api/auctions | Skapa auktion |
+| POST | /api/auctions/{id}/cancel | Avbryt pågående auktion (admin krävs) |
 | GET | /api/auctions/{id}/bids | Visa öppna bud |
 | POST | /api/auctions/{id}/bids | Lägg bud |
+
+### Avbryta auktion
+
+`POST /api/auctions/{id}/cancel` kräver en inloggad administratör.
+
+| Svar | När |
+|---|---|
+| 200 | Auktionen avbröts. Svaret innehåller `id`, `status` och `cancelledAt` |
+| 401 | Inte inloggad |
+| 403 | Inloggad men inte administratör |
+| 404 | Auktionen finns inte |
+| 409 | Auktionen är redan avbruten eller har passerat sluttiden |
 
 ### Lista, filtrera och sortera auktioner
 
 `GET /api/auctions` visar alla auktioner som standard. Varje auktionsrad innehåller
-`ended` (`true` eller `false`) och `status` (`"ended"` eller `"active"`).
-Status beräknas från sluttiden i UTC: auktionen är avslutad när sluttiden har nåtts.
+`ended` och `status`.
+
+Status kan vara `active`, `ended` eller `cancelled`.
+En auktion med ett avbrytningsdatum får status `cancelled`.
+Annars beräknas status från sluttiden i UTC.
 
 | Parameter | Tillåtna värden | Standard | Beskrivning |
 |---|---|---|---|
-| `status` | `active`, `ended` | Alla auktioner | Filtrerar listan på status |
+| `status` | `active`, `ended`, `cancelled` | Alla auktioner | Filtrerar listan på status |
 | `sortBy` | `endTime`, `startPrice`, `currentPrice`, `name` | `endTime` | Väljer sorteringsfält |
 | `sortDirection` | `asc`, `desc` | `asc` | Väljer sorteringsriktning |
 
@@ -128,6 +163,7 @@ GET /api/auctions?status=active
 GET /api/auctions?status=ended
 GET /api/auctions?sortBy=startPrice&sortDirection=desc
 GET /api/auctions?sortBy=currentPrice&sortDirection=asc
+GET /api/auctions?status=cancelled
 
 ```
 
@@ -150,6 +186,6 @@ Samma format används för registrering och inloggning.
 
 ## Avgränsning
 
-Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashats med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
+Sessionsinloggningen följer kursens pedagogiska exempel med `HttpContext.Session`. Lösenord hashas med ASP.NET Cores `PasswordHasher`, och hash returneras aldrig till klienten. Sessioner finns i processens minne, försvinner vid omstart och delas inte mellan instanser. Produktionsläge kräver HTTPS för cookien. Produktionsautentisering, sessionsrotation, CSRF-skydd och inloggningsbegränsning behöver behandlas före verklig användning. 
 
 

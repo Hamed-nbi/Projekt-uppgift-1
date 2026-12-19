@@ -47,7 +47,7 @@ public class BidRepository(IConfiguration configuration)
         await connection.OpenAsync();
 
         await using var command = new MySqlCommand("""
-            SELECT DISTINCT a.id, a.name, a.description, a.start_price, a.end_time, a.seller_id
+            SELECT DISTINCT a.id, a.name, a.description, a.start_price, a.end_time, a.seller_id, a.cancelled_at
             FROM auctions a
             INNER JOIN bids b ON b.auction_id = a.id
             WHERE b.buyer_id = @buyer
@@ -68,7 +68,11 @@ public class BidRepository(IConfiguration configuration)
                 reader.GetDecimal("start_price"),
                 new DateTimeOffset(DateTime.SpecifyKind(
                     reader.GetDateTime("end_time"), DateTimeKind.Utc)),
-                reader.GetInt32("seller_id")));
+                reader.GetInt32("seller_id"),
+                reader.IsDBNull(reader.GetOrdinal("cancelled_at"))
+                    ? null
+                    : new DateTimeOffset(DateTime.SpecifyKind(
+                        reader.GetDateTime("cancelled_at"), DateTimeKind.Utc))));
         }
 
         return auctions;
@@ -76,19 +80,24 @@ public class BidRepository(IConfiguration configuration)
 
     public async Task<(Bid? Bid, string? Error, bool Found)> Create(
         int auctionId, decimal amount, int buyerId)
-    {
+   {
         await using var connection = new MySqlConnection(connectionString);
         await connection.OpenAsync();
+
+        await using var transaction = await connection.BeginTransactionAsync(
+            System.Data.IsolationLevel.ReadCommitted);
 
         DateTimeOffset endTime;
         decimal startPrice;
         int sellerId;
+        bool isCancelled;
 
         await using (var command = new MySqlCommand("""
-            SELECT end_time, start_price, seller_id
+            SELECT end_time, start_price, seller_id, cancelled_at
             FROM auctions
-            WHERE id = @id;
-            """, connection))
+            WHERE id = @id
+            FOR UPDATE;
+            """, connection, transaction))
         {
             command.Parameters.AddWithValue("@id", auctionId);
 
@@ -102,37 +111,36 @@ public class BidRepository(IConfiguration configuration)
 
             startPrice = reader.GetDecimal("start_price");
             sellerId = reader.GetInt32("seller_id");
-        }
+            isCancelled = !reader.IsDBNull(reader.GetOrdinal("cancelled_at"));
+       }
 
-        string? error = BidRules.Validate(amount);
+       if (isCancelled)
+          return (null, "Auction has been cancelled.", true);
 
-        if (error is not null)
-            return (null, error, true);
+       string? error = BidRules.Validate(amount);
 
-        error = BidRules.ValidateSellerBid(buyerId, sellerId);
+       if (error is not null)
+           return (null, error, true);
 
-        if (error is not null)
-            return (null, error, true);
+       error = BidRules.ValidateSellerBid(buyerId, sellerId);
 
-        error = BidRules.CheckTime(DateTimeOffset.UtcNow, endTime);
+       if (error is not null)
+          return (null, error, true);
 
-        if (error is not null)
-            return (null, error, true);
+       decimal? highestBid = null;
 
-        decimal? highestBid = null;
+       await using (var command = new MySqlCommand("""
+           SELECT MAX(amount)
+           FROM bids
+           WHERE auction_id = @auction;
+           """, connection, transaction))
+       {
+           command.Parameters.AddWithValue("@auction", auctionId);
 
-        await using (var command = new MySqlCommand("""
-            SELECT MAX(amount)
-            FROM bids
-            WHERE auction_id = @auction;
-            """, connection))
-        {
-            command.Parameters.AddWithValue("@auction", auctionId);
+           var result = await command.ExecuteScalarAsync();
 
-            var result = await command.ExecuteScalarAsync();
-
-            if (result is not null && result != DBNull.Value)
-                highestBid = Convert.ToDecimal(result);
+           if (result is not null && result != DBNull.Value)
+              highestBid = Convert.ToDecimal(result);
         }
 
         if (highestBid is null)
@@ -140,27 +148,29 @@ public class BidRepository(IConfiguration configuration)
             error = BidRules.LowestBidPossible(amount);
 
             if (error is not null)
-                return (null, error, true);
+              return (null, error, true);
 
             error = BidRules.ValidateFirstBid(amount, startPrice);
-
-            if (error is not null)
-                return (null, error, true);
         }
         else
         {
-            error = BidRules.ValidateNextBid(amount, highestBid.Value);
-
-            if (error is not null)
-                return (null, error, true);
+           error = BidRules.ValidateNextBid(amount, highestBid.Value);
         }
+
+        if (error is not null)
+           return (null, error, true);
 
         var now = DateTimeOffset.UtcNow;
 
+        error = BidRules.CheckTime(now, endTime);
+
+        if (error is not null)
+           return (null, error, true);
+
         await using var insert = new MySqlCommand("""
-            INSERT INTO bids (amount, time, buyer_id, auction_id)
-            VALUES (@amount, @time, @buyer, @auction);
-            """, connection);
+           INSERT INTO bids (amount, time, buyer_id, auction_id)
+           VALUES (@amount, @time, @buyer, @auction);
+           """, connection, transaction);
 
         insert.Parameters.AddWithValue("@amount", amount);
         insert.Parameters.AddWithValue("@time", now.UtcDateTime);
@@ -175,6 +185,8 @@ public class BidRepository(IConfiguration configuration)
             now,
             buyerId,
             auctionId);
+
+        await transaction.CommitAsync();
 
         return (bid, null, true);
     }

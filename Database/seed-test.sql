@@ -1,10 +1,11 @@
 -- Känd testdata. Körs av TestDatabase.ResetAsync() efter schema.sql.
 -- Hasharna är medvetet ogiltiga: tester som loggar in registrerar egna användare via API:et.
-INSERT INTO users (id, email, password_hash) VALUES
-  (1, 'seller@example.test',   'seed-not-a-real-hash'),
-  (2, 'buyer1@example.test',   'seed-not-a-real-hash'),
-  (3, 'buyer2@example.test',   'seed-not-a-real-hash'),
-  (4, 'inactive@example.test', 'seed-not-a-real-hash');
+INSERT INTO users (id, email, password_hash, is_admin) VALUES
+  (1, 'seller@example.test',   'seed-not-a-real-hash', 0),
+  (2, 'buyer1@example.test',   'seed-not-a-real-hash', 0),
+  (3, 'buyer2@example.test',   'seed-not-a-real-hash', 0),
+  (4, 'inactive@example.test', 'seed-not-a-real-hash', 0),
+  (5, 'admin@example.test',    'seed-not-a-real-hash', 1);
 
 INSERT INTO auctions (id, name, description, start_price, end_time, seller_id) VALUES
   (1, 'Pågående utan bud', 'Testauktion som pågår och saknar bud',        50.00, '2030-01-01 12:00:00', 1),

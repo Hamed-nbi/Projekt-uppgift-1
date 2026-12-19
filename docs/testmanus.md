@@ -62,7 +62,7 @@ Auktion 1: skapad av säljaren, `endTime` = `2030-01-01T12:00:00Z`.
 | F-03 | Fel lösenord | Användaren finns | `POST /api/auth/login` `{"email":"seller@example.test","password":"FelLosenord"}` | 401 | 401 | ✅ | API: AuthApiTests.Login_WrongPassword_Returns401 |
 | F-04 | Dubblett användare | G-01 klar | `POST /api/users` med samma e-post | 409 | 409 | ✅ | API: AuthApiTests.Register_DuplicateEmail_Returns409 |
 | F-05 | Kolla inloggning ej inloggad | Utloggad | `GET /api/auth/login` | 401 | 401 | ✅ | API: AuthApiTests.CheckLogin_NotLoggedIn_Returns401 |
-| F-06 | Sluttid bakåt i tiden | Inloggad | `POST /api/auctions` `POST /api/auctions` `{"name":"Test","description":"Test","startPrice":100,"endTime":"2020-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet: AuctionRulesTests.Validate_EndTimeExactlyNow_ReturnsError |
+| F-06 | Sluttid bakåt i tiden | Inloggad | `POST /api/auctions` `{"name":"Test","description":"Test","startPrice":100,"endTime":"2020-01-01T12:00:00Z"}` | 400 | 400 | ✅ | Enhet: AuctionRulesTests.Validate_EndTimeExactlyNow_ReturnsError |
 | F-07 | Bud med tre decimaler | Inloggad | `POST /api/auctions/1/bids` `{"amount":10.555}` | 400 | 400 | ✅ | Enhet: BidTests.Validate_TooManyDecimals_ReturnsError |
 | F-08 | Bud på okänd auktion | Inloggad | `POST /api/auctions/99999/bids` `{"amount":100}` | 404 | 404 | ✅ | API: AuctionApiTests.PlaceBid_UnknownAuction_Returns404 |
 | F-09 | Visa annan användare | Inloggad som användare 1 | `GET /api/users/2` | 403 | 403 | ✅ | API: AuthApiTests.GetOtherUser_LoggedIn_Returns403 |
@@ -152,7 +152,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Säljarens ID jämförs med budgivarens före lagring |
 | Regressionstest | `BidTests.ValidateSellerBid_ReturnsExpectedResult`, `BidRepositoryTests.Create_SellerCannotBidOnOwnAuction_ReturnsError` |
-| Status | Rättad; hela testsviten passerade (65/65) |
+| Status | Rättad |
 
 ### AV-05: För stort belopp ger serverfel
 
@@ -162,12 +162,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-01, av Philip Sandberg |
 | Allvarlighet | Medel |
 | Förväntat | 400 med felmeddelande |
-| Faktiskt | Integrationstestet verifierar att budet avvisas och inte sparas. Endpointen mappar felet till 400. |
+| Faktiskt | 500 Internal Server Error, databasen avvisar värdet |
 | Felet ligger i | Kod. Kolumnen är `DECIMAL(12,2)` och beloppet valideras inte mot maxvärdet. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | `BidRules.Validate` avvisar belopp över 9 999 999 999,99 kr före databasskrivning. |
 | Regressionstest | `BidTests.Validate_AboveMaximumAmount_ReturnsError`, `BidTests.Validate_MaximumAmount_ReturnsNull`, `BidRepositoryTests.Create_AboveMaximumAmount_ReturnsErrorWithoutSaving` |
-| Status | Rättad; tester passerade |
+| Status | Rättad |
 
 ### AV-06: Bud godtas efter sluttid
 
@@ -181,7 +181,7 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Felet ligger i | Kod. `BidRepository.Create` kontrollerar inte `end_time`. |
 | Krav som berörs | Budregler i `Rules/AuctionRules.md` |
 | Åtgärd | Rättas med TDD |
-| Regressionstest | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` |
+| Regressionstest | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError`, `BidRepositoryTests.Create_EndedAuction_ReturnsError`, `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` |
 | Status | Rättad |
 
 ### AV-07: Budreglerna finns på två ställen och säger olika saker
@@ -191,12 +191,12 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Upptäckt | 2026-12-16, vid granskning av kod mot regler |
 | Allvarlighet | Medel |
 | Förväntat | En regel: nytt bud minst 1 kr högre (`AuctionRules.md`), testad där den används |
-| Faktiskt | Vid upptäckten godkände `BidRules.ValidateNextBid` höjningar under 1 kr och repositoryt kontrollerade sluttiden separat. Efter ändringen avvisas 100,99 och 101 godtas efter ett bud på 100. |
+| Faktiskt | `BidRules.ValidateNextBid` godkände höjningar under 1 kr (100,01 efter 100), och `BidRepository` hade egen kod för höjning och sluttid. Enhetstesterna testade alltså inte koden som kördes. |
 | Felet ligger i | Kod (dubblerad logik, avvikelse mellan regler och kod) |
 | Krav som berörs | Budgivning: minst 1 kr högre. Sluttid |
 | Åtgärd | `BidRepository` använder `BidRules` för sluttidskontroll och budregler. `ValidateNextBid` kräver minst 1 kr höjning. |
 | Regressionstest | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase`, `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` |
-| Status | Rättad; feature-bid-testsviten passerade (72/72 före merge) |
+| Status | Rättad |
 
 ### AV-08: Auktioner kunde inte skapas i utvecklingsdatabasen
 
@@ -210,6 +210,20 @@ Förväntat resultat beskriver önskat beteende enligt våra auktionsregler. Avv
 | Krav som berörs | Skapa auktion: beskrivning, startpris och sluttid |
 | Åtgärd | Kolumnerna lades till i `schema.sql`, seed-data, modell, DTO och repository. Valideringen flyttades till `AuctionRules` |
 | Regressionstest | `AuctionRulesTests`, `AuctionTests.Create_PersistsAuctionAndReturnsItsId`. Manuellt mot `user10` 2026-12-16: giltig auktion 201, utan beskrivning 400, startpris 0 400 |
+| Status | Rättad |
+
+### AV-09: Två samtidiga lika stora bud kunde båda godtas
+
+| Fält | Värde |
+|---|---|
+| Upptäckt | 2026-12-18, vid granskning av `BidRepository.Create` mot reglerna |
+| Allvarlighet | Medel |
+| Förväntat | Av två samtidiga bud på samma belopp godtas ett. Det andra avvisas eftersom det inte är minst 1 kr högre |
+| Faktiskt | `Create` läste högsta budet och sparade det nya utan transaktion. Båda anropen kunde läsa samma högsta bud och båda bud sparas |
+| Felet ligger i | Kod: ingen låsning mellan kontroll och insättning |
+| Krav som berörs | Budgivning: minst 1 kr högre än nuvarande högsta bud |
+| Åtgärd | `Create` körs i en transaktion och låser auktionsraden med `SELECT ... FOR UPDATE` (PR #34). Nästa bud väntar tills det första är sparat |
+| Regressionstest | `ConcurrencyTests.PlaceBid_ConcurrentEqualBids_OnlyOneSucceeds` |
 | Status | Rättad |
 
 ## 6. Observationer
@@ -248,26 +262,90 @@ Användare registrerades för omgången (`omtest-seller@example.test`, `omtest-b
 | B-09 | Exakt 1 kr högre | Auktion 2 (högsta 150), `151` | 201 | 201 | ✅ |
 | – | Regression: mappen Felfall | Se avsnitt 2 | Oförändrat | Samma statuskoder som omgång 1 (401, 401, 401, 409, 400, 400, 404, 403) | ✅ |
 
-## 9. Testomgång 3: listning, status och sortering
+## 9. Testomgång 3: listning, budgivning och mina bud
 
-| Verktyg | Postman, samlingen `Simple Auctions` |
-| ID | Testfall | Anrop | Förväntat resultat | Faktiskt resultat | Status | Automatisering |
+Datum: 2026-12-17. Verktyg: Postman, samlingen `Simple Auctions`.
+L-01 och L-02 testades mot `user10`, övriga mot `user10_tests` med seed-data.
+
+| ID | Testfall | Anrop | Förväntat | Faktiskt | Status | Automatisera |
 |---|---|---|---|---|---|---|
-| L-01 | Lista alla auktioner | `GET /api/auctions` | 200. Raderna innehåller `status` och `ended`; standardordningen är sluttid stigande.| ✅ | `AuctionApiTests.ListAuctions_NotLoggedIn_Returns200` |
-| L-02 | Filtrera pågående auktioner | `GET /api/auctions?status=active` | 200. Alla rader har `status: "active"` och `ended: false`.| ✅ | `AuctionApiTests.ListAuctions_StatusActive_ReturnsOnlyActiveAuctions` |
-| L-03 | Filtrera avslutade auktioner | `GET /api/auctions?status=ended` | 200. Alla rader har `status: "ended"` och `ended: true`. | ✅ | `AuctionApiTests.ListAuctions_StatusEnded_ReturnsOnlyEndedAuctions` |
-| L-04 | Sortera startpris fallande | `GET /api/auctions?sortBy=startPrice&sortDirection=desc` | 200. Startpriserna visas från högst till lägst. Med seed-data: 100, 100, 50, 50. | ✅ | `AuctionApiTests.ListAuctions_SortByStartPriceDescending_ReturnsHighestPriceFirst` |
-| L-05 | Ogiltig status | `GET /api/auctions?status=unknown` | 400 Bad Request. | ✅ | `AuctionApiTests.ListAuctions_InvalidStatus_Returns400` |
-L-01/L-02 testades mot user10 och L-03–L-05 mot user10_tests
-## Postman tester – Bid API
+| L-01 | Lista alla auktioner | `GET /api/auctions` | 200. Raderna innehåller `status` och `ended`, sorterade på sluttid stigande | Som förväntat | ✅ | `AuctionApiTests.ListAuctions_NotLoggedIn_Returns200` |
+| L-02 | Filtrera pågående auktioner | `GET /api/auctions?status=active` | 200. Alla rader har `status: "active"` | Som förväntat | ✅ | `AuctionApiTests.ListAuctions_StatusActive_ReturnsOnlyActiveAuctions` |
+| L-03 | Filtrera avslutade auktioner | `GET /api/auctions?status=ended` | 200. Alla rader har `status: "ended"` | Som förväntat | ✅ | `AuctionApiTests.ListAuctions_StatusEnded_ReturnsOnlyEndedAuctions` |
+| L-04 | Sortera startpris fallande | `GET /api/auctions?sortBy=startPrice&sortDirection=desc` | 200. Startpris 100, 100, 50, 50 | Som förväntat | ✅ | `AuctionApiTests.ListAuctions_SortByStartPriceDescending_ReturnsHighestPriceFirst` |
+| L-05 | Ogiltig status | `GET /api/auctions?status=unknown` | 400 | 400 | ✅ | `AuctionApiTests.ListAuctions_InvalidStatus_Returns400` |
+| BP-01 | Lägga giltigt bud | `POST /api/auctions/1/bids` `{"amount":100}` | 201 | 201 | ✅ | `AuctionApiTests.PlaceBid_LoggedIn_Returns201AndUpdatesCurrentPrice` |
+| BP-02 | Hämta budhistorik | `GET /api/auctions/2/bids` | 200 | 200 | ✅ | `BidRepositoryTests.GetByAuction_ReturnsBids` |
+| BP-03 | Bud under startpris | Auktion 1 (startpris 50), `{"amount":49}` | 400 | 400 | ✅ | `BidTests.ValidateFirstBid_BelowStartPrice_ReturnsError` |
+| BP-04 | Bud under högsta bud | Auktion 2 (högsta 150), `{"amount":140}` | 400 | 400 | ✅ | `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError` |
+| BP-05 | Bud minst 1 kr högre | Auktion 2 (högsta 150), `{"amount":151}` | 201 | 201 | ✅ | `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase` |
+| BP-06 | Bud efter sluttid | Auktion 3, `{"amount":300}` | 400 | 400 | ✅ | `AuctionApiTests.PlaceBid_AfterEndTime_Returns400` |
+| BP-07 | Mina bud, utloggad | `GET /api/auctions/my-bids` | 401 | 401 | ✅ | `AuctionApiTests.MyBids_NotLoggedIn_Returns401` |
+| BP-08 | Mina bud, inloggad utan bud | `GET /api/auctions/my-bids` | 200 `[]` | 200 `[]` | ✅ | Manuellt. `BidRepositoryTests.GetAuctionsByBuyer` testar köpare med bud |
 
-| Testfall | Förväntat | Faktiskt | Status |
-|---|---|---|---|
-| Lägga giltigt bud | 201 | 201 | ✅ |
-| Hämta budhistorik | 200 | 200 | ✅ |
-| Bud under startpris | 400 | 400 | ✅ |
-| Bud under högsta bud | 400 | 400 | ✅ |
-| Bud med minst 1 kr höjning | 201 | 201 | ✅ |
-| Bud efter sluttid | 400 | 400 | ✅ |
-| `GET /api/auctions/my-bids`, utloggad | 401 | 401 | ✅ |
-| `GET /api/auctions/my-bids`, inloggad utan bud | 200 `[]` | 200 `[]` | ✅ |
+## 10. Testomgång 4: driftsatt API
+
+Datum: 2026-12-17. Version: `73f075c`. API: https://simple-auctions-jzv0.onrender.com (`user10_prod`).
+Användare: `demo-seller@example.test`, `demo-buyer@example.test`.
+
+| ID | Testfall | Testdata | Förväntat | Faktiskt | Status |
+|---|---|---|---|---|---|
+| D-01 | För kort lösenord | `abc1234` | 400 | 400 | ✅ |
+| D-02 | Registrera säljare och köpare | lösenord 11 tecken | 201 | 201 | ✅ |
+| D-03 | Mina bud, utloggad | – | 401 | 401 | ✅ |
+| D-04 | Skapa auktion | startpris 100 | 201 | 201 | ✅ |
+| D-05 | Säljaren budar på egen auktion (AV-04) | 150 | 400 | 400 | ✅ |
+| D-06 | Bud under startpris | 99 | 400 | 400 | ✅ |
+| D-07 | Bud på startpris | 100 | 201 | 201 | ✅ |
+| D-08 | Höjning under 1 kr (AV-07) | 100.99 | 400 | 400 | ✅ |
+| D-09 | För stort belopp (AV-05) | 10000000000 | 400 | 400 | ✅ |
+| D-10 | Mina bud, inloggad köpare | – | 200, auktionen med | 200, auktionen med | ✅ |
+| D-11 | Lista pågående | `?status=active` | 200, `status: "active"` | 200, som förväntat | ✅ |
+
+Alla rättningar som verifierats lokalt och i CI fungerar även i den driftsatta miljön.
+
+## 11. Avbrutna auktioner och samtidighet – automatiserade tester
+
+| ID | Testfall | Förutsättning | Testdata | Förväntat | Faktiskt | Automatisera |
+|---|---|---|---|---|---|---|
+| AB-01 | Lista avbrutna auktioner | Auktion 1 har avbrutits | `status=cancelled` | Listan innehåller auktion 1 | Godkänt | `AuctionApiTests.ListAuctions_StatusCancelled_ReturnsCancelledAuction` |
+| AB-02 | Status efter sluttid | Auktionen är avbruten och sluttiden har passerat | `Ended=true`, `CancelledAt` har värde | Status är `cancelled` | Godkänt | `AuctionListItemDtoTests.Status_WhenCancelledAndEnded_ReturnsCancelled` |
+| AB-03 | Samtidiga lika stora bud (AV-09) | Auktion 1 är pågående utan bud | Två bud på 100 kr samtidigt | Endast ett bud accepteras | Godkänt | `ConcurrencyTests.PlaceBid_ConcurrentEqualBids_OnlyOneSucceeds` |
+| AB-04 | Bud på avbruten auktion | Auktion 1 har avbrutits | Bud på 100 kr | Avvisas, inget bud sparas | Godkänt | `ConcurrencyTests.Create_CancelledAuction_ReturnsErrorWithoutSaving` |
+
+AB-04 ersatte ett tidigare test där avbrytning och bud kördes samtidigt. Det testet godkändes
+oavsett om budet sparades eller inte och kunde därför inte upptäcka något fel. Vad som händer
+vid exakt samtidig avbrytning och budgivning står under kända begränsningar i testplanen.
+
+## 12. Testomgång 5: admin, egna auktioner och vinnare
+
+Datum: 2026-12-19. Version: grenen `feature/admin-avbryt`. Verktyg: Postman mot `user10` (lokalt API) och automatiserade tester mot `user10_tests`.
+Förutsättning för AD-fallen: en registrerad användare som gjorts till administratör med
+`UPDATE users SET is_admin = 1 WHERE email = '...'`, en vanlig inloggad användare och en pågående auktion.
+
+| ID | Testfall | Förutsättning | Anrop och testdata | Förväntat | Faktiskt | Status | Automatisera |
+|---|---|---|---|---|---|---|---|
+| AD-01 | Avbryta utan inloggning | Utloggad | `POST /api/auctions/1/cancel` | 401 | 401 | ✅ | `AdminApiTests.Cancel_NotLoggedIn_Returns401` |
+| AD-02 | Avbryta som vanlig användare | Inloggad, inte admin | `POST /api/auctions/1/cancel` | 403, auktionen pågår fortfarande | 403, status fortfarande `active` | ✅ | `AdminApiTests.Cancel_LoggedInNotAdmin_Returns403` |
+| AD-03 | Admin avbryter pågående auktion | Inloggad admin, auktion med bud | `POST /api/auctions/2/cancel`, sedan `GET /api/auctions/2` | 200. Status `cancelled`, `winnerId` null, buden finns kvar | 200, status `cancelled`, `winnerId` null, buden kvar | ✅ | `AdminApiTests.Cancel_AdminOngoingAuction_Returns200AndStatusCancelled`, `AuctionRulesTests.ValidateCancel_OngoingAuction_ReturnsNull` |
+| AD-04 | Avbryta en redan avbruten auktion | AD-03 klar | `POST /api/auctions/2/cancel` igen | 409 | 409 | ✅ | `AdminApiTests.Cancel_AdminAlreadyCancelled_Returns409`, `AuctionRulesTests.ValidateCancel_AlreadyCancelled_ReturnsError` |
+| AD-05 | Avbryta en avslutad auktion | Inloggad admin | `POST /api/auctions/3/cancel` | 409 | 409 | ✅ | `AdminApiTests.Cancel_AdminEndedAuction_Returns409`, `AuctionRulesTests.ValidateCancel_EndedAuction_ReturnsError` (vid och efter sluttid) |
+| AD-06 | Avbryta okänd auktion | Inloggad admin | `POST /api/auctions/99999/cancel` | 404 | 404 | ✅ | `AdminApiTests.Cancel_AdminUnknownAuction_Returns404` |
+| AD-07 | Bud på avbruten auktion | AD-03 klar, inloggad köpare | `POST /api/auctions/2/bids` `{"amount":500}` | 400, inget bud sparas | 400, inget bud sparat | ✅ | `AdminApiTests.PlaceBid_CancelledAuction_Returns400` |
+| EA-01 | Egna auktioner utan inloggning | Utloggad | `GET /api/auctions/mine` | 401 | 401 | ✅ | `MyAuctionsApiTests.MyAuctions_NotLoggedIn_Returns401` |
+| EA-02 | Egna auktioner, alla statusar | Säljaren har pågående och avslutade auktioner, med och utan bud | `GET /api/auctions/mine` | 200. Alla säljarens auktioner med rätt `status` | 200, pågående och avslutade auktioner med rätt status | ✅ | `MyAuctionsApiTests.MyAuctions_Seller_ReturnsOngoingAndEndedWithAndWithoutBids` |
+| EA-03 | Andras auktioner visas inte | Inloggad användare med en egen auktion | `GET /api/auctions/mine` | 200. Bara den egna auktionen | 200, bara den egna auktionen | ✅ | `MyAuctionsApiTests.MyAuctions_OtherUser_ReturnsOnlyOwnAuctions` |
+| V-01 | Vinnare, avslutad med bud | Auktion 3 (bud 200 av köpare 2) | `GET /api/auctions/3` | `winnerId` 2, `currentPrice` 200 | `winnerId` satt till högsta budgivaren | ✅ | `AuctionApiTests.GetAuction_EndedWithBids_ReturnsHighestBidderAsWinner` |
+| V-02 | Ingen vinnare utan bud | Auktion 4 | `GET /api/auctions/4` | `winnerId` null | `winnerId` null | ✅ | `AuctionApiTests.GetAuction_EndedWithoutBids_HasNoWinner` |
+| V-03 | Ingen vinnare före sluttid | Auktion 2 (pågående, högsta bud 150) | `GET /api/auctions/2` | `winnerId` null, `currentPrice` 150 | `winnerId` null, `currentPrice` satt | ✅ | `AuctionApiTests.GetAuction_OngoingWithBids_HasNoWinnerYet` |
+
+Auktionsnumren ovan gäller seed-datan i `user10_tests`. I Postman mot `user10` användes motsvarande auktioner där.
+Avslutade auktioner för AD-05, EA-02 och V-01–V-02 skapades med en sluttid några minuter fram och testades när sluttiden passerat,
+eftersom API:et inte tillåter sluttid i dåtid (F-06).
+
+**Resultat:** 13 av 13 testfall gav förväntat resultat.
+
+**Observation (miljö):** Postman sparade inte sessionskakan automatiskt i den lokala Git-workspacen, så anrop efter
+inloggning gav 401. Kakan skickades i stället manuellt som header (`Cookie: SimpleAuctions.Session=...`).
+Felet låg i verktyget, inte i API:et: samma flöden går igenom i de automatiserade API-testerna.
+

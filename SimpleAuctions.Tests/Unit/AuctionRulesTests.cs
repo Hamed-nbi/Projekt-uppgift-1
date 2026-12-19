@@ -90,4 +90,24 @@ public class AuctionRulesTests
     {
         Assert.Null(Validate(endTime: Now.AddSeconds(1)));
     }
+
+    [Fact] // AD-03
+    public void ValidateCancel_OngoingAuction_ReturnsNull()
+    {
+        Assert.Null(AuctionRules.ValidateCancel(Future, null, Now));
+    }
+
+    [Fact] // AD-04
+    public void ValidateCancel_AlreadyCancelled_ReturnsError()
+    {
+        Assert.NotNull(AuctionRules.ValidateCancel(Future, Now.AddHours(-1), Now));
+    }
+
+    [Theory] // AD-05
+    [InlineData(0)]  // exakt vid sluttiden
+    [InlineData(-1)] // efter sluttiden
+    public void ValidateCancel_EndedAuction_ReturnsError(int minutesFromNow)
+    {
+        Assert.NotNull(AuctionRules.ValidateCancel(Now.AddMinutes(minutesFromNow), null, Now));
+    }
 }

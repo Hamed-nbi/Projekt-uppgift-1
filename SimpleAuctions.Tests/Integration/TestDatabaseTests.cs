@@ -13,7 +13,7 @@ public class TestDatabaseTests : IAsyncLifetime
     {
         var (users, auctions, bids) = await CountRows();
 
-        Assert.Equal(4, users);
+        Assert.Equal(5, users);
         Assert.Equal(4, auctions);
         Assert.Equal(3, bids);
     }
@@ -32,7 +32,7 @@ public class TestDatabaseTests : IAsyncLifetime
         await TestDatabase.ResetAsync();
 
         var (users, _, _) = await CountRows();
-        Assert.Equal(4, users);
+        Assert.Equal(5, users);
     }
 
     private static async Task<(long Users, long Auctions, long Bids)> CountRows()
