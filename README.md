@@ -76,7 +76,7 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 | Tabell | Kolumner |
 | --- | --- |
 | users | id, email (unik), password_hash, is_admin |
-| auctions | id, name, description, start_price, end_time, seller_id |
+| auctions | id, name, description, start_price, end_time, seller_id, cancelled_at |
 | bids | id, amount, time, buyer_id, auction_id |
 
 - Auktionsreglerna (engelsk auktion) beskrivs i `Rules/AuctionRules.md`.
@@ -92,7 +92,12 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 - Avbrytning finns i databaskoden. API-anropet för administratörer återstår att implementera.
 - Det finns inga reservationspriser, dolda bud, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
 
-`GET /api/auctions/{id}` visar även `ended`, `currentPrice`, `winnerId` och `bids`. Pris är `null` före första budet och vinnare är `null` före avslut eller om bud saknas. Dessa värden lagras inte separat.
+`GET /api/auctions/{id}` visar även `ended`, `status`, `cancelledAt`,
+`currentPrice`, `winnerId` och `bids`.
+
+`currentPrice` är `null` om inga bud finns.
+`winnerId` är `null` om auktionen fortfarande pågår, har avbrutits
+eller saknar bud. En avbruten auktion har alltid status `cancelled`.
 
 ## Endpoints
 
