@@ -47,7 +47,7 @@ public class BidRepository(IConfiguration configuration)
         await connection.OpenAsync();
 
         await using var command = new MySqlCommand("""
-            SELECT DISTINCT a.id, a.name, a.description, a.start_price, a.end_time, a.seller_id
+            SELECT DISTINCT a.id, a.name, a.description, a.start_price, a.end_time, a.seller_id, a.cancelled_at
             FROM auctions a
             INNER JOIN bids b ON b.auction_id = a.id
             WHERE b.buyer_id = @buyer
@@ -68,7 +68,11 @@ public class BidRepository(IConfiguration configuration)
                 reader.GetDecimal("start_price"),
                 new DateTimeOffset(DateTime.SpecifyKind(
                     reader.GetDateTime("end_time"), DateTimeKind.Utc)),
-                reader.GetInt32("seller_id")));
+                reader.GetInt32("seller_id"),
+                reader.IsDBNull(reader.GetOrdinal("cancelled_at"))
+                    ? null
+                    : new DateTimeOffset(DateTime.SpecifyKind(
+                        reader.GetDateTime("cancelled_at"), DateTimeKind.Utc))));
         }
 
         return auctions;
@@ -83,9 +87,10 @@ public class BidRepository(IConfiguration configuration)
         DateTimeOffset endTime;
         decimal startPrice;
         int sellerId;
+        bool isCancelled;
 
         await using (var command = new MySqlCommand("""
-            SELECT end_time, start_price, seller_id
+            SELECT end_time, start_price, seller_id, cancelled_at
             FROM auctions
             WHERE id = @id;
             """, connection))
@@ -102,7 +107,11 @@ public class BidRepository(IConfiguration configuration)
 
             startPrice = reader.GetDecimal("start_price");
             sellerId = reader.GetInt32("seller_id");
+            isCancelled = !reader.IsDBNull(reader.GetOrdinal("cancelled_at"));
         }
+
+        if (isCancelled)
+           return (null, "Auction has been cancelled.", true);
 
         string? error = BidRules.Validate(amount);
 

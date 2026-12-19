@@ -8,7 +8,10 @@ public sealed record AuctionListItemDto(
     DateTimeOffset EndTime,
     int SellerId,
     bool Ended,
-    decimal? CurrentPrice)
+    decimal? CurrentPrice,
+    DateTimeOffset? CancelledAt = null)
 {
-    public string Status => Ended ? "ended" : "active";
+    public string Status => CancelledAt.HasValue
+        ? "cancelled"
+        : Ended ? "ended" : "active";
 }

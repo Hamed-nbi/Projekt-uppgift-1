@@ -1,3 +1,4 @@
+using SimpleAuctions.Repositories;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -24,6 +25,24 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         (await client.PostAsJsonAsync("/api/users", new { email, password = Password })).EnsureSuccessStatusCode();
         (await client.PostAsJsonAsync("/api/auth/login", new { email, password = Password })).EnsureSuccessStatusCode();
         return client;
+    }
+
+    [Fact]
+    public async Task ListAuctions_StatusCancelled_ReturnsCancelledAuction()
+    {
+        var repository = new AuctionRepository(TestDatabase.Configuration);
+
+        bool cancelled = await repository.Cancel(1, DateTimeOffset.UtcNow);
+        Assert.True(cancelled);
+
+        var client = factory.CreateClient();
+        var auctions = await client.GetFromJsonAsync<JsonElement>(
+            "/api/auctions?status=cancelled");
+
+        var auction = Assert.Single(auctions.EnumerateArray().ToArray());
+
+        Assert.Equal(1, auction.GetProperty("id").GetInt32());
+        Assert.Equal("cancelled", auction.GetProperty("status").GetString());
     }
 
     [Fact] // G-05
