@@ -27,12 +27,12 @@ public static class AuctionEndpoints
                 ? "asc"
                 : sortDirection.Trim().ToLowerInvariant();
 
-            if (status is not null && status is not ("active" or "ended"))
+            if (status is not null && status is not ("active" or "ended" or "cancelled"))
             {
                 return Results.BadRequest(new
-               {
-                    message = "status must be 'active' or 'ended'."
-               });
+                {
+                    message = "status must be 'active', 'ended', or 'cancelled'."
+                });
             }
 
             if (sortBy is not ("endTime" or "startPrice" or "currentPrice" or "name"))
@@ -68,20 +68,33 @@ public static class AuctionEndpoints
 
             return Results.Ok(await bids.GetAuctionsByBuyer(buyerId.Value));
         });
-        group.MapGet("/{id:int}", async (int id, AuctionRepository auctions, BidRepository bids) =>
+        group.MapGet("/{id:int}", async (
+           int id,
+           AuctionRepository auctions,
+           BidRepository bids) =>
         {
-            var auction = await auctions.GetById(id);
-            if (auction is null) return Results.NotFound();
-            var history = await bids.GetByAuction(id);
-            bool ended = DateTimeOffset.UtcNow >= auction.EndTime;
-            var highest = history.FirstOrDefault();
-            return Results.Ok(new
-            {
-                auction.Id, auction.Name, auction.Description, auction.StartPrice,
-                auction.EndTime, auction.SellerId,
-                ended, currentPrice = highest?.Amount,
-                winnerId = ended ? highest?.BuyerId : null,
-                bids = history
+           var auction = await auctions.GetById(id);
+           if (auction is null) return Results.NotFound();
+
+           var history = await bids.GetByAuction(id);
+           bool ended = DateTimeOffset.UtcNow >= auction.EndTime;
+           bool cancelled = auction.CancelledAt.HasValue;
+           var highest = history.FirstOrDefault();
+
+           return Results.Ok(new
+           {
+               auction.Id,
+               auction.Name,
+               auction.Description,
+               auction.StartPrice,
+               auction.EndTime,
+               auction.SellerId,
+               auction.CancelledAt,
+               ended,
+               status = cancelled ? "cancelled" : ended ? "ended" : "active",
+               currentPrice = highest?.Amount,
+               winnerId = ended && !cancelled ? highest?.BuyerId : null,
+               bids = history
             });
         });
         group.MapPost("", async (CreateAuctionDto data, HttpContext context, AuctionRepository repository) =>
