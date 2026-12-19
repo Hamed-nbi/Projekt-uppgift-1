@@ -60,6 +60,16 @@ public static class AuctionEndpoints
             return Results.Ok(auctions);
         });
 
+        group.MapGet("/mine", async (HttpContext context, AuctionRepository repository) =>
+        {
+            int? sellerId = context.Session.GetInt32("UserId");
+            if (sellerId is null)
+                return Results.Unauthorized();
+
+            return Results.Ok(await repository.GetAll(
+                null, "endTime", "asc", DateTimeOffset.UtcNow, sellerId.Value));
+        });
+
         group.MapGet("/my-bids", async (HttpContext context, BidRepository bids) =>
         {
             int? buyerId = context.Session.GetInt32("UserId");
