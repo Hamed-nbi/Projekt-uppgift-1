@@ -15,7 +15,7 @@ public static class UserRules
             || string.IsNullOrWhiteSpace(password)
             || password.Length < 8
             || password.Length > 128)
-            return "A valid email and password (1–128 characters) are required.";
+            return "A valid email and password (8–128 characters) are required.";
         return null;
     }
 }
