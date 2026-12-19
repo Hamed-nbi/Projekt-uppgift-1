@@ -59,7 +59,7 @@ som återställs före varje test med `TestDatabase.ResetAsync()`. Testerna veri
 statuskoder, svar och dataeffekter samt inloggning, utloggning och tillåten respektive nekad
 åtkomst för varje skyddad endpoint. Behörighet testas på den här nivån eftersom det är först
 här som hela kedjan med session, cookie och endpoint är med. Testfallen bygger på testmanusen
-från den manuella testningen, och varje test hänvisar till testfallets ID.
+från den manuella testningen, och API-testerna hänvisar i kommentarer till testfallets ID.
 
 ### 3.5 TDD
 Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. Exempel: lösenordslängden (PR #26), där testerna för 7 och 8 tecken skrevs och var röda innan `UserRules` ändrades. För att kontrollera att testerna faktiskt upptäcker fel gjorde vi också en avsiktlig feländring (PR #17), se avsnitt 6.
@@ -105,8 +105,7 @@ avslutade auktioner), så att resultaten inte ändras över tid.
 | Avslutad auktion med bud | Vinnare och slutpris |
 | Avslutad auktion utan bud | Ingen vinnare |
 
-Admin-användare och avbruten auktion läggs till när kolumnerna för admin och avbrytning
-finns i schemat. Tester som loggar in registrerar egna användare via API:et, eftersom
+Kolumnen is_admin finns, men admin-användare och avbruten auktion läggs till när funktionen implementeras. Tester som loggar in registrerar egna användare via API:et, eftersom
 seed-datan inte innehåller giltiga lösenordshashar.
 
 ### Konfiguration
@@ -120,8 +119,7 @@ Instruktioner finns i README.
 ## 5. CI/CD
 
 Pipelinen finns i `.github/workflows/ci.yml` och körs med GitHub Actions vid varje
-push och pull request mot `dev` och `main`. Den består av tre jobb som körs parallellt.
-Resultatet syns längst ner i varje pull request och under fliken Actions.
+push och pull request mot `dev` och `main`. fyra jobb. Bygg och testa, Dependency gate och CodeQL körs parallellt, och Driftsätt till Render körs efter att de två första är godkända. Resultatet syns längst ner i varje pull request och under fliken Actions.
 
 | Jobb | Innehåll | Syfte | Stoppar? |
 |---|---|---|---|
@@ -188,23 +186,24 @@ Detaljerade testfall och resultat finns i `testmanus.md`.
 |---|---|---|---|---|---|
 | 1 | 2026-12-01 | `025347e` | 30 | 24 | 6 |
 | 2 | 2026-12-16 | `9cd1bb9` | 9 | 7 | 2 |
+| 3 | 2026-12-17 | – | 5 | 5 | 0 |
+| 4 | 2026-12-17 | `73f075c` | 11 | 11 | 0 |
 
 ### Automatiserade tester
-Körs med `dotnet test SimpleAuctions.slnx`. Resultat från CI redovisas här när
-pipelinen är på plats.
+Körs med `dotnet test SimpleAuctions.slnx`. Körs lokalt och i CI vid varje pull request och push.
 
 | Nivå | Testklasser | Antal | Godkända | Senaste körning |
 |---|---|---|---|---|
-| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 73 | 73 | 2026-12-17, lokalt och CI |
-| Integration | `TestDatabaseTests`, `AuctionTests` | 6 | 6 | 2026-12-17, lokalt och CI |
-| API | `AuthApiTests`, `AuctionApiTests` | 16 | 16 | 2026-12-17, lokalt och CI |
+| Enhet | `UserRulesTests`, `BidTests`, `AuctionRulesTests` | 78 | 78 | 2026-12-18, lokalt och CI |
+| Integration | `TestDatabaseTests`, `AuctionTests`, `BidRepositoryTests` | 16 | 16 | 2026-12-18, lokalt och CI |
+| API | `AuthApiTests`, `AuctionApiTests` | 21 | 21 | 2026-12-18, lokalt och CI |
 
 ### Analys av misslyckade tester och fel i miljön
 | Datum | Symptom | Felet låg i | Orsak och åtgärd |
 |---|---|---|---|
 | 2026-12-01 | Alla anrop mot databasen gav 500 (`Access denied`) | Miljö | Databasanvändaren saknade rätt host eller lösenord. Användaren skapades om. |
 | 2026-12-15 | `dev` saknade plötsligt alla tester | Versionshantering | PR #5 slogs ihop till `main`, och revert-PR:en (#6) till `dev`. Rättat genom att ångra revert-commiten (PR #8). Visar behovet av CI och skyddade grenar. |
-| 2026-12-15 | `AuctionTests` kunde inte skapa auktioner mot `user10_tests` | Testdata / schema | Databasen hade kolumnen `description NOT NULL`, som saknas i repots schema och kod. Testdatabasen återskapas nu från repots `schema.sql`. Avvikelsen kvarstår i `user10`. |
+| 2026-12-15 | `AuctionTests` kunde inte skapa auktioner mot `user10_tests` | Testdata / schema | Databasen hade kolumnen `description NOT NULL`, som saknas i repots schema och kod. Testdatabasen återskapas nu från repots `schema.sql`. Rättad i AV-08. |
 | 2026-12-15 | Bygget misslyckades med `MSB3030` och allt längre sökvägar | Miljö (byggkonfiguration) | API-projektet kopierade testprojektets filer. Testmappen utesluts nu helt med `DefaultItemExcludes`. |
 
 ### Avsiktlig feländring
