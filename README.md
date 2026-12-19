@@ -78,7 +78,7 @@ aldrig töms av misstag. Saknas miljövariabeln misslyckas integrationstesterna 
 | `Database/migrations/` | Ändringar för databaser som skapades före en schemaändring |
 | `SimpleAuctions.Tests/` | xUnit-tester: enhetstester, integrationstester (Integration/) och API-tester (Api/) |
 | `SimpleAuctions.slnx` | Solution med API och tester |
-| `docs/` | Testplan och testmanus |
+| `docs/` | Testplan, testmanus, arbetsfördelning, samstämmighet och AI-stöd, skärmbilder (`bilder/`) |
 
 En budläggning går från endpoint till BidRepository, som kontrollerar att auktionen finns, anropar `BidRules.Validate(amount)` och sparar budet.
 
