@@ -29,6 +29,8 @@
 ## 5. Behörigheter
 - Gäster kan se auktioner.
 - Inloggade användare kan skapa auktioner och lägga bud.
+- Inloggade användare kan se sina egna auktioner: pågående, avslutade och avbrutna, med eller utan bud. En auktion är pågående från att den skapas, så det finns inga ej påbörjade auktioner.
+- Inloggade användare kan se auktioner de har budat på, även efter att de avslutats.
 - Administratörer kan avbryta auktioner.
 
 ## 6. Avbruten auktion
