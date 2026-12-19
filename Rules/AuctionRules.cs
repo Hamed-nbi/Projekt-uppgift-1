@@ -22,4 +22,17 @@ public static class AuctionRules
 
         return null;
     }
+
+    // Endast pågående auktioner kan avbrytas (AuctionRules.md, avsnitt 6).
+    public static string? ValidateCancel(
+        DateTimeOffset endTime, DateTimeOffset? cancelledAt, DateTimeOffset now)
+    {
+        if (cancelledAt.HasValue)
+            return "Auction is already cancelled.";
+
+        if (endTime <= now)
+            return "Auction has already ended.";
+
+        return null;
+    }
 }

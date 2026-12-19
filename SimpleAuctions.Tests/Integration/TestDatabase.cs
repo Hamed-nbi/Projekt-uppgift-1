@@ -58,6 +58,17 @@ public static class TestDatabase
         await Execute(connection, await ReadScript("seed-test.sql"));
     }
 
+    // Gör en registrerad användare till administratör (används av admin-testerna).
+    public static async Task MakeAdminAsync(string email)
+    {
+        await using var connection = new MySqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new MySqlCommand(
+            "UPDATE users SET is_admin = 1 WHERE email = @email;", connection);
+        command.Parameters.AddWithValue("@email", email);
+        await command.ExecuteNonQueryAsync();
+    }
+
     private static Task<string> ReadScript(string name) =>
         File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Database", name));
 

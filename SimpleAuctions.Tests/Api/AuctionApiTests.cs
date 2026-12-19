@@ -27,7 +27,7 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         return client;
     }
 
-    [Fact]
+    [Fact] // AB-01
     public async Task ListAuctions_StatusCancelled_ReturnsCancelledAuction()
     {
         var repository = new AuctionRepository(TestDatabase.Configuration);
@@ -43,54 +43,6 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
 
         Assert.Equal(1, auction.GetProperty("id").GetInt32());
         Assert.Equal("cancelled", auction.GetProperty("status").GetString());
-    }
-
-    [Fact]
-    public async Task PlaceBid_ConcurrentEqualBids_OnlyOneSucceeds()
-    {
-        var repository = new BidRepository(TestDatabase.Configuration);
-
-        var first = repository.Create(1, 100m, 2);
-        var second = repository.Create(1, 100m, 3);
-
-        var results = await Task.WhenAll(first, second);
-
-        Assert.Single(results, result => result.Bid is not null);
-        Assert.Single(results, result => result.Error is not null);
-
-        var bids = await repository.GetByAuction(1);
-        Assert.Single(bids);
-    }
-
-    [Fact]
-    public async Task CancelAndBid_Concurrent_LeavesAuctionCancelled()
-    {
-        var auctions = new AuctionRepository(TestDatabase.Configuration);
-        var bids = new BidRepository(TestDatabase.Configuration);
-
-        var cancelTask = auctions.Cancel(1, DateTimeOffset.UtcNow);
-        var bidTask = bids.Create(1, 100m, 2);
-
-        bool cancelled = await cancelTask;
-        var bidResult = await bidTask;
-
-        Assert.True(cancelled);
-
-        var auction = await auctions.GetById(1);
-        Assert.NotNull(auction);
-        Assert.True(auction!.CancelledAt.HasValue);
-
-       var savedBids = await bids.GetByAuction(1);
-
-       if (bidResult.Bid is null)
-       {
-           Assert.Equal("Auction has been cancelled.", bidResult.Error);
-           Assert.Empty(savedBids);
-       }
-       else
-       {
-           Assert.Single(savedBids);
-       }
     }
 
     [Fact] // G-05
@@ -222,5 +174,42 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         var response = await client.PostAsJsonAsync("/api/auctions/3/bids", new { amount = 300 });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact] // V-01
+    public async Task GetAuction_EndedWithBids_ReturnsHighestBidderAsWinner()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/3");
+
+        Assert.True(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(200m, auction.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(2, auction.GetProperty("winnerId").GetInt32());
+    }
+
+    [Fact] // V-02
+    public async Task GetAuction_EndedWithoutBids_HasNoWinner()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/4");
+
+        Assert.True(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, auction.GetProperty("winnerId").ValueKind);
+    }
+
+    [Fact] // V-03
+    public async Task GetAuction_OngoingWithBids_HasNoWinnerYet()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/2");
+
+        Assert.False(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(150m, auction.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, auction.GetProperty("winnerId").ValueKind);
+    }
+
+    [Fact] // D-03
+    public async Task MyBids_NotLoggedIn_Returns401()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/auctions/my-bids");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

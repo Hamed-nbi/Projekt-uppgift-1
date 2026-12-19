@@ -60,6 +60,16 @@ public static class AuctionEndpoints
             return Results.Ok(auctions);
         });
 
+        group.MapGet("/mine", async (HttpContext context, AuctionRepository repository) =>
+        {
+            int? sellerId = context.Session.GetInt32("UserId");
+            if (sellerId is null)
+                return Results.Unauthorized();
+
+            return Results.Ok(await repository.GetAll(
+                null, "endTime", "asc", DateTimeOffset.UtcNow, sellerId.Value));
+        });
+
         group.MapGet("/my-bids", async (HttpContext context, BidRepository bids) =>
         {
             int? buyerId = context.Session.GetInt32("UserId");
@@ -96,6 +106,31 @@ public static class AuctionEndpoints
                winnerId = ended && !cancelled ? highest?.BuyerId : null,
                bids = history
             });
+        });
+        group.MapPost("/{id:int}/cancel", async (
+            int id,
+            HttpContext context,
+            UserRepository users,
+            AuctionRepository auctions) =>
+        {
+            int? userId = context.Session.GetInt32("UserId");
+            if (userId is null) return Results.Unauthorized();
+
+            var user = await users.GetById(userId.Value);
+            if (user is null || !user.IsAdmin) return Results.StatusCode(403);
+
+            var auction = await auctions.GetById(id);
+            if (auction is null) return Results.NotFound();
+
+            var now = DateTimeOffset.UtcNow;
+            string? error = AuctionRules.ValidateCancel(auction.EndTime, auction.CancelledAt, now);
+            if (error is not null) return Results.Conflict(new { message = error });
+
+            // Cancel() kontrollerar villkoren igen i databasen, ifall något ändrats sedan GetById.
+            if (!await auctions.Cancel(id, now))
+                return Results.Conflict(new { message = "Auction could not be cancelled." });
+
+            return Results.Ok(new { auction.Id, status = "cancelled", cancelledAt = now });
         });
         group.MapPost("", async (CreateAuctionDto data, HttpContext context, AuctionRepository repository) =>
         {

@@ -13,7 +13,8 @@ public class AuctionRepository(IConfiguration configuration)
     string? status,
     string sortBy,
     string sortDirection,
-    DateTimeOffset now)
+    DateTimeOffset now,
+    int? sellerId = null)
     {
         string orderColumn = sortBy switch
         {
@@ -46,14 +47,20 @@ public class AuctionRepository(IConfiguration configuration)
                  GROUP BY auction_id
             ) AS b ON b.auction_id = a.id
             WHERE
-                @status IS NULL
-                OR (@status = 'active' AND a.cancelled_at IS NULL AND a.end_time > @now)
-                OR (@status = 'ended' AND a.cancelled_at IS NULL AND a.end_time <= @now)
-                OR (@status = 'cancelled' AND a.cancelled_at IS NOT NULL)
+                (@seller IS NULL OR a.seller_id = @seller)
+                AND (
+                    @status IS NULL
+                    OR (@status = 'active' AND a.cancelled_at IS NULL AND a.end_time > @now)
+                    OR (@status = 'ended' AND a.cancelled_at IS NULL AND a.end_time <= @now)
+                    OR (@status = 'cancelled' AND a.cancelled_at IS NOT NULL)
+                )
             ORDER BY {orderColumn} {direction}, a.id ASC;
             """, connection);
 
         command.Parameters.AddWithValue("@now", now.UtcDateTime);
+        command.Parameters.AddWithValue(
+             "@seller",
+             sellerId is null ? DBNull.Value : sellerId.Value);
         command.Parameters.AddWithValue(
              "@status",
              status is null ? DBNull.Value : status);

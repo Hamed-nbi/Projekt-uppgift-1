@@ -32,10 +32,10 @@ Riskerna bedöms utifrån sannolikhet och konsekvens. Högst prioritet har riske
 | R-01 | Ogiltiga bud godtas (negativa, noll, lägre än nuvarande) | Fel vinnare eller fel slutpris | Hög – inträffat (AV-01–AV-03) | Hög | Enhetstester av budregler, TDD vid rättning |
 | R-02 | Bud godtas efter sluttid | Sent bud vinner, orättvist resultat | Hög – inträffat (AV-06) | Hög | Enhetstester där tiden skickas in som parameter, API-test av sent bud |
 | R-03 | Säljare budar på egen auktion | Priset drivs upp på konstgjord väg | Hög – inträffat (AV-04) | Hög | Enhetstest av regeln, API-test |
-| R-04 | Obehörig åtkomst (ej inloggad, fel användare, ej admin) | Användare gör sådant de inte får | Medel | Hög | API-tester av 401/403 för varje skyddad endpoint, /my-bids saknar automatiserat 401-test |
-| R-05 | Samtidiga bud hanteras fel | Två bud med samma belopp godtas, eller ett lägre bud vinner | Medel | Hög | Ej testat. Se kvarvarande risker |
+| R-04 | Obehörig åtkomst (ej inloggad, fel användare, ej admin) | Användare gör sådant de inte får | Medel | Hög | API-tester av 401/403 för skyddade endpoints, bland annat admin-avbrytning (AD-01, AD-02), egna auktioner (EA-01) och `/my-bids` |
+| R-05 | Samtidiga bud hanteras fel | Två bud med samma belopp godtas, eller ett lägre bud vinner | Medel – inträffat (AV-09) | Hög | Transaktion med radlås i `BidRepository.Create`, integrationstest AB-03 |
 | R-06 | Ogiltig indata ger serverfel | 500 i stället för tydligt fel, dålig användarupplevelse | Hög – inträffat (AV-05) | Medel | Gränsvärdestester på enhets- och integrationsnivå |
-| R-07 | Fel vinnare eller pris vid avslut | Felaktigt resultat | Låg | Hög | Manuell kontroll mot seed-data. Automatiserade tester saknas |
+| R-07 | Fel vinnare eller pris vid avslut | Felaktigt resultat | Låg | Hög | API-tester av vinnare mot seed-data (V-01–V-03) och för avbruten auktion (AD-03) |
 | R-08 | Lösenord eller connection string checkas in | Databasen kan nås av obehöriga | Låg | Hög | Secrets i user-secrets/GitHub Secrets, granskning |
 | R-09 | Fel i driftsatt miljö (konfiguration, databas) | API:et fungerar lokalt men inte i molnet | Medel | Medel | Kontroll av driftsatt API efter leverans |
 
@@ -47,13 +47,13 @@ Riskerna bedöms utifrån sannolikhet och konsekvens. Högst prioritet har riske
 Nya funktioner utforskas manuellt i Postman innan de automatiseras. Vi använder ekvivalensklasser och gränsvärden för att pröva både giltiga och ogiltiga anrop. Testfall, förväntat resultat och faktiskt resultat dokumenteras i `testmanus.md`. Den första utforskande testomgången hittade sex avvikelser (AV-01-AV-06) som inte framgick av specifikationen och som nu styr vilka automatiserade tester vi skriver först. Manuellt behålls även bedömning av felmeddelanden och kontroll av det driftsatta API:et.
 
 ### 3.2 Enhetstester
-Budregler och validering testas isolerat med xUnit. Tid skickas in som parameter (`CheckTime(now, endTime)`, `AuctionRules.Validate(..., now)`), så att gränsfall exakt vid sluttiden kan testas utan att vänta. Moq används i API-testet `Login_SeedUserWithMockedHasher_Returns200` för att ersätta lösenordshashningen och isolera inloggningslogiken. Då kan reglerna testas snabbt och isolerat, även exakt vid sluttiden.
+Budregler och validering testas isolerat med xUnit. Tid skickas in som parameter (`CheckTime(now, endTime)`, `AuctionRules.Validate(..., now)`), så att gränsfall exakt vid sluttiden kan testas utan att vänta. Moq används i API-testerna `Login_SeedUserWithMockedHasher_Returns200` och `MyAuctionsApiTests` för att ersätta lösenordshashningen. Då kan seed-användarna, som saknar riktiga lösenordshashar, logga in, och inloggningslogiken testas isolerat från hashningen. Då kan reglerna testas snabbt och isolerat, även exakt vid sluttiden.
 
 ### 3.3 Integrationstester
-Integrationstester behövs för att vissa fel bara uppstår mot en riktig databas, till exempel kolumngränser (AV-05), unika index och samtidiga bud. 
+Integrationstester behövs för att vissa fel bara uppstår mot en riktig databas, till exempel kolumngränser (AV-05), unika index och samtidiga bud (AV-09, `ConcurrencyTests`).
 
 ### 3.4 API-tester
-API-testerna (`AuthApiTests`, `AuctionApiTests`) startar hela API:et i minnet med
+API-testerna (`AuthApiTests`, `AuctionApiTests`, `AdminApiTests`, `MyAuctionsApiTests`) startar hela API:et i minnet med
 `WebApplicationFactory` och skickar riktiga HTTP-anrop mot det. De körs mot testdatabasen,
 som återställs före varje test med `TestDatabase.ResetAsync()`. Testerna verifierar
 statuskoder, svar och dataeffekter samt inloggning, utloggning och tillåten respektive nekad
@@ -62,7 +62,7 @@ här som hela kedjan med session, cookie och endpoint är med. Testfallen bygger
 från den manuella testningen, och API-testerna hänvisar i kommentarer till testfallets ID.
 
 ### 3.5 TDD
-Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. Exempel: lösenordslängden (PR #26), där testerna för 7 och 8 tecken skrevs och var röda innan `UserRules` ändrades. För att kontrollera att testerna faktiskt upptäcker fel gjorde vi också en avsiktlig feländring (PR #17), se avsnitt 6.
+Ny funktionalitet och buggrättningar utvecklas testdrivet: först ett test som misslyckas, sedan minsta kod som får testet att gå igenom, därefter refaktorering. Exempel: lösenordslängden (PR #26), där testerna för 7 och 8 tecken skrevs och var röda innan `UserRules` ändrades, samt admin-avbrytning och egna auktioner, där regel, röda tester och kod ligger i separata commits i den ordningen. Alla delar har inte gjorts testdrivet: filtreringen och den första versionen av avbrytningen skrevs före testerna. För att kontrollera att testerna faktiskt upptäcker fel gjorde vi också en avsiktlig feländring (PR #17), se avsnitt 6.
 
 ## 4. Testmiljö och testdata
 
@@ -104,13 +104,13 @@ avslutade auktioner), så att resultaten inte ändras över tid.
 | Pågående auktion med bud | Höjningsregel |
 | Avslutad auktion med bud | Vinnare och slutpris |
 | Avslutad auktion utan bud | Ingen vinnare |
+| Administratör (`admin@example.test`, `is_admin = 1`) | Dokumenterar admin-flaggan i känd testdata |
 
-Schemat innehåller `is_admin` och `cancelled_at`.
-Tester för avbrutna auktioner använder `Cancel()` för att skapa
-en avbruten auktion under testet.
-
-En administratörsanvändare saknas ännu i `seed-test.sql`. Tester som loggar in registrerar egna användare via API:et, eftersom
-seed-datan inte innehåller giltiga lösenordshashar.
+Avbrutna auktioner skapas i testet med `Cancel()` eller via API:et, så att övriga tester
+behåller fyra auktioner med känd status. Tester som loggar in registrerar oftast egna användare
+via API:et, eftersom seed-datan inte innehåller giltiga lösenordshashar. Admin-testerna gör den
+registrerade användaren till administratör med `TestDatabase.MakeAdminAsync`. När seed-användarna
+själva behövs ersätts lösenordskontrollen med en mock.
 
 ### Konfiguration
 Anslutningsuppgifter hanteras utanför källkoden:
@@ -123,7 +123,7 @@ Instruktioner finns i README.
 ## 5. CI/CD
 
 Pipelinen finns i `.github/workflows/ci.yml` och körs med GitHub Actions vid varje
-push och pull request mot `dev` och `main`. fyra jobb. Bygg och testa, Dependency gate och CodeQL körs parallellt, och Driftsätt till Render körs efter att de två första är godkända. Resultatet syns längst ner i varje pull request och under fliken Actions.
+push och pull request mot `dev` och `main`. Den består av fyra jobb: Bygg och testa, Dependency gate och CodeQL körs parallellt, och Driftsätt till Render körs efter att de två första är godkända. Resultatet syns längst ner i varje pull request och under fliken Actions.
 
 | Jobb | Innehåll | Syfte | Stoppar? |
 |---|---|---|---|
@@ -198,20 +198,10 @@ Körs med `dotnet test SimpleAuctions.slnx`. Körs lokalt och i CI vid varje pul
 
 | Nivå | Testklasser | Antal | Godkända | Senaste körning |
 |---|---|---:|---:|---|
-| Enhet | BidTests, UserRulesTests, AuctionRulesTests, AuctionListItemDtoTests | 80 | 80 | 2026-12-19, CI |
-| Integration | AuctionTests, BidRepositoryTests, TestDatabaseTests | 16 | 16 | 2026-12-19, CI |
-| API | AuctionApiTests, AuthApiTests | 23 | 23 | 2026-12-19, CI |
-
-Senaste verifierade CI-körningen
-
-- Datum: 2026-12-19 18:30
-- Commit: `2c153e51dd6b4eb5105a38796f78096454320d2a`
-- Miljö: GitHub Actions
-- Pull request: #34
-
-| Totalt | Godkända | Misslyckade | Överhoppade |
-|---|---|---|---|
-| 119 | 119 | 0 | 0 |
+| Enhet | `BidTests`, `UserRulesTests`, `AuctionRulesTests`, `AuctionListItemDtoTests` | 84 | 84 | 2026-12-19, lokalt och CI |
+| Integration | `AuctionTests`, `BidRepositoryTests`, `ConcurrencyTests`, `TestDatabaseTests` | 18 | 18 | 2026-12-19, lokalt och CI |
+| API | `AuthApiTests`, `AuctionApiTests`, `AdminApiTests`, `MyAuctionsApiTests` | 36 | 36 | 2026-12-19, lokalt och CI |
+| **Totalt** | | **138** | **138** | |
 
 ### Analys av misslyckade tester och fel i miljön
 | Datum | Symptom | Felet låg i | Orsak och åtgärd |
@@ -244,6 +234,7 @@ Testet fångar alltså gränsvärdet 0, där felet ligger. Övriga kontroller va
 | AV-06 | Bud godtas efter sluttid | Kod | Sluttid: inga bud vid eller efter | `BidTests.CheckTime_AtEndTime_ReturnsError`, `BidTests.CheckTime_AfterEndTime_ReturnsError` | Rättad |
 | AV-07 | Budreglerna skiljde sig åt mellan BidRules och BidRepository | Kod | Budgivning: minst 1 kr högre. Sluttid | `BidTests.ValidateNextBid_NotHigherAmount_ReturnsError`, `BidRepositoryTests.Create_NextBidLessThanOneKrHigher_ReturnsError`, `BidRepositoryTests.Create_NextBidExactlyOneKrHigher_SavesToDatabase` | Rättad |
 | AV-08 | Auktioner kunde inte skapas i utvecklingsdatabasen | Schema och kod | Skapa auktion: beskrivning, startpris och sluttid | `AuctionRulesTests`, `AuctionTests.Create_PersistsAuctionAndReturnsItsId`. Manuellt mot `user10` 2026-12-16: giltig auktion 201, utan beskrivning 400, startpris 0 400 | Rättad |
+| AV-09 | Två samtidiga lika stora bud kunde båda godtas | Kod | Budgivning: minst 1 kr högre | `ConcurrencyTests.PlaceBid_ConcurrentEqualBids_OnlyOneSucceeds` | Rättad |
 
 `BidRepository.Create` använder `BidRules` för budvalidering och sluttid. Nästa bud måste
 vara minst 1 kr högre. Enhets- och integrationstester täcker 100,99 (avvisas) och 101
@@ -257,16 +248,18 @@ verifierar också sluttidskontrollen genom HTTP-kedjan.
 | Område | Varför | Konsekvens |
 |---|---|---|
 | Prestanda och belastning | Utanför projektets tidsram | Okänt hur API:et beter sig vid hög last |
-| Samtidighet | Inte testat. Svårt att framkalla manuellt och tidsramen räckte inte | Sällsynta kapplöpningsfel kan finnas kvar |
+| Samtidighet | Bara två samtidiga bud och avbrytning före bud testas (`ConcurrencyTests`), inte hög belastning | Kapplöpningsfel vid många samtidiga anrop kan finnas kvar |
 | Webbläsarbeteende | API:et har inget gränssnitt, testas via Postman och xUnit | Cookie-hantering i webbläsare är overifierad |
 
 ### Kända begränsningar i systemet
 - Sessioner lagras i serverns minne. De försvinner vid omstart och
   fungerar inte om API:et körs på flera instanser.
 - Inget CSRF-skydd utöver SameSite-cookien.
-- Samtidiga bud: `BidRepository.Create` läser högsta budet och sparar det nya utan transaktion. Två bud med samma belopp samtidigt kan båda godtas. Föreslagen åtgärd: transaktion med radlås (`SELECT ... FOR UPDATE`).
 - Startpris under 1 kr: startpris från 0,01 kr tillåts, men `LowestBidPossible` kräver minst 1 kr för första budet. En auktion med startpris 0,50 kan då inte få ett bud på startpriset.
 - Sessionerna försvinner när Render-tjänsten somnar efter 15 minuter utan trafik.
+- Avbryts en auktion samtidigt som ett bud läggs avgör ordningen i databasen utfallet: hinner budet först sparas det, annars avvisas det. Båda utfallen följer reglerna.
+- Schemaändringar körs manuellt i `user10` och `user10_prod` (`Database/migrations/`). Glöms det bort går den driftsatta versionen sönder.
+- Kategorier är inte implementerade. Filtrering sker på status.
 
 ### Säkerhetsrisk och föreslagen åtgärd
 **Risk:** Inloggningen saknar begränsning av antalet försök.
@@ -283,7 +276,7 @@ Kräver att kursens administratör skapar kontot.
 
 
 ### Miljöskillnader
-Automatiserade tester körs mot MySQL i Docker, medan API:et driftsätts
+I CI körs de automatiserade testerna mot MySQL 8 i en container och lokalt mot kursens server, medan API:et driftsätts
 på Render. Skillnader i konfiguration och databasversion kan ge
 fel som inte syns i CI. Smoke test efter driftsättning minskar men tar
 inte bort risken.
