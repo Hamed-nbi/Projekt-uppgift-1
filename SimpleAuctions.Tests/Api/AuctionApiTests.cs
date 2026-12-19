@@ -175,4 +175,41 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact] // V-01
+    public async Task GetAuction_EndedWithBids_ReturnsHighestBidderAsWinner()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/3");
+
+        Assert.True(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(200m, auction.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(2, auction.GetProperty("winnerId").GetInt32());
+    }
+
+    [Fact] // V-02
+    public async Task GetAuction_EndedWithoutBids_HasNoWinner()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/4");
+
+        Assert.True(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, auction.GetProperty("winnerId").ValueKind);
+    }
+
+    [Fact] // V-03
+    public async Task GetAuction_OngoingWithBids_HasNoWinnerYet()
+    {
+        var auction = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/auctions/2");
+
+        Assert.False(auction.GetProperty("ended").GetBoolean());
+        Assert.Equal(150m, auction.GetProperty("currentPrice").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, auction.GetProperty("winnerId").ValueKind);
+    }
+
+    [Fact] // D-03
+    public async Task MyBids_NotLoggedIn_Returns401()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/auctions/my-bids");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }
