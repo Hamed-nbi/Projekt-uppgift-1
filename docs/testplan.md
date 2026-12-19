@@ -192,6 +192,7 @@ Detaljerade testfall och resultat finns i `testmanus.md`.
 | 2 | 2026-12-16 | `9cd1bb9` | 9 | 7 | 2 |
 | 3 | 2026-12-17 | – | 5 | 5 | 0 |
 | 4 | 2026-12-17 | `73f075c` | 11 | 11 | 0 |
+| 5 | 2026-12-19 | `feature/admin-avbryt` | 13 | 13 | 0 |
 
 ### Automatiserade tester
 Körs med `dotnet test SimpleAuctions.slnx`. Körs lokalt och i CI vid varje pull request och push.
