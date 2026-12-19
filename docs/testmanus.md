@@ -305,5 +305,3 @@ Alla rättningar som verifierats lokalt och i CI fungerar även i den driftsatta
 ### Resultat
 
 Tester i GitHub Actions har rapporterats som godkända.
-
-Återstående verifiering gäller administratörens API-anrop för avbrytning.
