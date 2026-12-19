@@ -292,3 +292,18 @@ Användare: `demo-seller@example.test`, `demo-buyer@example.test`.
 | D-11 | Lista pågående | `?status=active` | 200, `status: "active"` | 200, som förväntat | ✅ |
 
 Alla rättningar som verifierats lokalt och i CI fungerar även i den driftsatta miljön.
+
+## Avbrutna auktioner – automatiserade tester
+
+| Testfall | Förväntat resultat | Automatiserat test |
+|---|---|---|
+| Lista avbrutna auktioner | Status är `cancelled` | `ListAuctions_StatusCancelled_ReturnsCancelledAuction` |
+| Status efter sluttid | Avbruten auktion behåller status `cancelled` | `Status_WhenCancelledAndEnded_ReturnsCancelled` |
+| Två samtidiga lika stora bud | Endast ett bud accepteras | `PlaceBid_ConcurrentEqualBids_OnlyOneSucceeds` |
+| Samtidigt bud och avbrytning | Auktionen blir avbruten. Budet kan accepteras om det behandlas först. | `CancelAndBid_Concurrent_LeavesAuctionCancelled` |
+
+### Resultat
+
+Tester i GitHub Actions har rapporterats som godkända.
+
+Återstående verifiering gäller administratörens API-anrop för avbrytning.

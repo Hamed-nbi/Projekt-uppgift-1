@@ -86,8 +86,10 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 - Bud godtas inte vid eller efter sluttiden.
 - Alla tider lagras i UTC. Skicka `endTime` som ISO 8601 med `Z` eller explicit offset.
 - Säljare och köpare tas från sessionen. Budets tid sätts av servern.
-- Auktionens status härleds från tiden.
-- Startpris lagras, men första budet kontrolleras ännu inte mot startpriset. Kolumnen `is_admin` finns, men admin-funktionen är inte implementerad.
+- Auktionens status beräknas från sluttiden och avbrytningsdatumet.
+- Första budet måste vara minst startpriset och minst 1 kr.
+- Bud på avbrutna auktioner avvisas.
+- Avbrytning finns i databaskoden. API-anropet för administratörer återstår att implementera.
 - Det finns inga reservationspriser, dolda bud, ändrings-/raderingsfunktioner eller alternativa auktionstyper.
 
 `GET /api/auctions/{id}` visar även `ended`, `currentPrice`, `winnerId` och `bids`. Pris är `null` före första budet och vinnare är `null` före avslut eller om bud saknas. Dessa värden lagras inte separat.
@@ -111,12 +113,15 @@ En budläggning går från endpoint till BidRepository, som kontrollerar att auk
 ### Lista, filtrera och sortera auktioner
 
 `GET /api/auctions` visar alla auktioner som standard. Varje auktionsrad innehåller
-`ended` (`true` eller `false`) och `status` (`"ended"` eller `"active"`).
-Status beräknas från sluttiden i UTC: auktionen är avslutad när sluttiden har nåtts.
+`ended` och `status`.
+
+Status kan vara `active`, `ended` eller `cancelled`.
+En auktion med ett avbrytningsdatum får status `cancelled`.
+Annars beräknas status från sluttiden i UTC.
 
 | Parameter | Tillåtna värden | Standard | Beskrivning |
 |---|---|---|---|
-| `status` | `active`, `ended` | Alla auktioner | Filtrerar listan på status |
+| `status` | `active`, `ended`, `cancelled` | Alla auktioner | Filtrerar listan på status |
 | `sortBy` | `endTime`, `startPrice`, `currentPrice`, `name` | `endTime` | Väljer sorteringsfält |
 | `sortDirection` | `asc`, `desc` | `asc` | Väljer sorteringsriktning |
 
@@ -128,6 +133,7 @@ GET /api/auctions?status=active
 GET /api/auctions?status=ended
 GET /api/auctions?sortBy=startPrice&sortDirection=desc
 GET /api/auctions?sortBy=currentPrice&sortDirection=asc
+GET /api/auctions?status=cancelled
 
 ```
 
