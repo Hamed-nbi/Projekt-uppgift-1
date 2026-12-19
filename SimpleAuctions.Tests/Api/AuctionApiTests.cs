@@ -45,6 +45,23 @@ public class AuctionApiTests(ApiFactory factory) : IClassFixture<ApiFactory>, IA
         Assert.Equal("cancelled", auction.GetProperty("status").GetString());
     }
 
+    [Fact]
+    public async Task PlaceBid_ConcurrentEqualBids_OnlyOneSucceeds()
+    {
+        var repository = new BidRepository(TestDatabase.Configuration);
+
+        var first = repository.Create(1, 100m, 2);
+        var second = repository.Create(1, 100m, 3);
+
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, result => result.Bid is not null);
+        Assert.Single(results, result => result.Error is not null);
+
+        var bids = await repository.GetByAuction(1);
+        Assert.Single(bids);
+    }
+
     [Fact] // G-05
     public async Task ListAuctions_NotLoggedIn_Returns200()
     {
